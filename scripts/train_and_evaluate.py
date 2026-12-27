@@ -223,43 +223,67 @@ def main() -> None:
             "optimal_threshold": ens_m["threshold"],
         })
 
-    # --- PyTorch LSTM on raw active sensor causal windows (unit-level 80/20 val split) ---
-    print("\nTraining PyTorch LSTM on causal 30-cycle windows (unit-level split)...")
-    gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed)
+    # --- PyTorch LSTM on raw active sensor causal windows (5-fold GroupKFold CV) ---
+    print("\nTraining PyTorch LSTM on causal 30-cycle windows (5-fold GroupKFold CV)...")
+    window_size = int(cfg["data"]["window_size"])
+    lstm_oof = np.zeros(len(y_train_all), dtype=np.float64)
+    epochs_per_fold: list[int] = []
+
+    for fold_idx, (tr_idx, va_idx) in enumerate(folds, start=1):
+        fold_scaler = build_preprocessing_pipeline()
+        fold_scaler.fit(train_df.iloc[tr_idx][active_sensors].to_numpy(dtype=np.float64))
+
+        X_seq_tr, y_seq_tr, _, _ = make_sequence_windows(
+            train_df.iloc[tr_idx], active_sensors, window_size=window_size, scaler=fold_scaler, label_col="label"
+        )
+        X_seq_va, y_seq_va, _, _ = make_sequence_windows(
+            train_df.iloc[va_idx], active_sensors, window_size=window_size, scaler=fold_scaler, label_col="label"
+        )
+        fold_lstm = LSTMSequenceClassifier(
+            input_dim=len(active_sensors), hidden_dim=48, num_layers=1, dropout=0.2,
+            lr=1e-3, batch_size=256, epochs=12, patience=3, pos_weight=pos_weight, random_state=seed + fold_idx,
+        )
+        fold_lstm.fit(X_seq_tr, y_seq_tr, X_seq_va, y_seq_va)
+        lstm_oof[va_idx] = fold_lstm.predict_proba(X_seq_va)[:, 1]
+        epochs_per_fold.append(len(fold_lstm.history_))
+        print(f"  LSTM fold {fold_idx}/{len(folds)} finished in {len(fold_lstm.history_)} epochs.")
+
+    lstm_th, lstm_m = find_optimal_threshold(y_train_all, lstm_oof, fn_cost=fn_cost, fp_cost=fp_cost, min_recall=0.90)
+    lstm_def = compute_binary_metrics(y_train_all, lstm_oof, threshold=0.5, fn_cost=fn_cost, fp_cost=fp_cost)
+    cv_summary["lstm_pytorch"] = {
+        "eval_split": "group_kfold_5_oof",
+        "default_0.5": lstm_def,
+        "cost_opt": lstm_m,
+        "optimal_threshold": round(lstm_th, 4),
+        "epochs_per_fold": epochs_per_fold,
+        "epochs_run": int(round(float(np.mean(epochs_per_fold)))),
+    }
+    print(f"  [lstm_pytorch (5-fold GroupKFold OOF)] ROC={lstm_m['roc_auc']:.4f} | PR={lstm_m['pr_auc']:.4f} | F1={lstm_m['f1']:.4f} | Rec={lstm_m['recall']:.4f} | Prec={lstm_m['precision']:.4f} | th={lstm_m['threshold']:.3f} | cost={lstm_m['total_cost']:.0f}")
+    with mlflow.start_run(run_name="cv_lstm_pytorch"):
+        mlflow.log_params({"model": "lstm_pytorch", "window_size": window_size, "hidden_dim": 48, "n_folds": len(folds), "epochs_run": cv_summary["lstm_pytorch"]["epochs_run"], "data_version": data_version})
+        mlflow.log_metrics({
+            "cv_roc_auc": lstm_m["roc_auc"], "cv_pr_auc": lstm_m["pr_auc"],
+            "cv_f1": lstm_m["f1"], "cv_recall": lstm_m["recall"],
+            "cv_precision": lstm_m["precision"], "cv_total_cost": lstm_m["total_cost"],
+            "optimal_threshold": lstm_m["threshold"],
+        })
+
+    # Fit final LSTM on train with an internal unit-level early-stopping split (test remains untouched)
+    gss = GroupShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
     tr_idx, va_idx = next(gss.split(train_df, y_train_all, groups=train_df["unit_id"]))
     lstm_scaler = build_preprocessing_pipeline()
     lstm_scaler.fit(train_df.iloc[tr_idx][active_sensors].to_numpy(dtype=np.float64))
-
     X_seq_tr, y_seq_tr, _, _ = make_sequence_windows(
-        train_df.iloc[tr_idx], active_sensors, window_size=int(cfg["data"]["window_size"]), scaler=lstm_scaler, label_col="label"
+        train_df.iloc[tr_idx], active_sensors, window_size=window_size, scaler=lstm_scaler, label_col="label"
     )
     X_seq_va, y_seq_va, _, _ = make_sequence_windows(
-        train_df.iloc[va_idx], active_sensors, window_size=int(cfg["data"]["window_size"]), scaler=lstm_scaler, label_col="label"
+        train_df.iloc[va_idx], active_sensors, window_size=window_size, scaler=lstm_scaler, label_col="label"
     )
     lstm_clf = LSTMSequenceClassifier(
         input_dim=len(active_sensors), hidden_dim=48, num_layers=1, dropout=0.2,
         lr=1e-3, batch_size=256, epochs=12, patience=3, pos_weight=pos_weight, random_state=seed,
     )
     lstm_clf.fit(X_seq_tr, y_seq_tr, X_seq_va, y_seq_va)
-    lstm_va_prob = lstm_clf.predict_proba(X_seq_va)[:, 1]
-    lstm_th, lstm_m = find_optimal_threshold(y_seq_va, lstm_va_prob, fn_cost=fn_cost, fp_cost=fp_cost, min_recall=0.90)
-    lstm_def = compute_binary_metrics(y_seq_va, lstm_va_prob, threshold=0.5, fn_cost=fn_cost, fp_cost=fp_cost)
-    cv_summary["lstm_pytorch"] = {
-        "eval_split": "unit_holdout_20pct_val",
-        "default_0.5": lstm_def,
-        "cost_opt": lstm_m,
-        "optimal_threshold": round(lstm_th, 4),
-        "epochs_run": len(lstm_clf.history_),
-    }
-    print(f"  [lstm_pytorch (20% unit val)] ROC={lstm_m['roc_auc']:.4f} | PR={lstm_m['pr_auc']:.4f} | F1={lstm_m['f1']:.4f} | Rec={lstm_m['recall']:.4f} | Prec={lstm_m['precision']:.4f} | th={lstm_m['threshold']:.3f} | cost={lstm_m['total_cost']:.0f}")
-    with mlflow.start_run(run_name="val_lstm_pytorch"):
-        mlflow.log_params({"model": "lstm_pytorch", "window_size": 30, "hidden_dim": 48, "epochs_run": len(lstm_clf.history_), "data_version": data_version})
-        mlflow.log_metrics({
-            "val_roc_auc": lstm_m["roc_auc"], "val_pr_auc": lstm_m["pr_auc"],
-            "val_f1": lstm_m["f1"], "val_recall": lstm_m["recall"],
-            "val_precision": lstm_m["precision"], "val_total_cost": lstm_m["total_cost"],
-            "optimal_threshold": lstm_m["threshold"],
-        })
 
     # --- Select Champion strictly by CV validation cost (min cost among tabular models with full OOF) ---
     # We keep tabular champion deployable with single saved sklearn pipeline in FastAPI.
