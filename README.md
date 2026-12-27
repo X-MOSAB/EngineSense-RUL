@@ -185,4 +185,4 @@ predictive-maintenance-mlops/
 - [2-Person Task Split](docs/task_split.md)
 
 ## Team
-- **Mosab** ([GitHub: @X-MOSAB](https://github.com/X-MOSAB)) & **Khaled** ([GitHub: @X-MOSAB](https://github.com/X-MOSAB)) — Alexandria National University (AI Platforms)
+- **Mosab** ([GitHub: @X-MOSAB](https://github.com/X-MOSAB)) & **Khaled** ([GitHub: @khalederfan12](https://github.com/khalederfan12)) — Alexandria National University (AI Platforms)
