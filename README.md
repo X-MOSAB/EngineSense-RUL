@@ -4,7 +4,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-> **Alexandria National University · AI Platforms — Project 8 (PredictX)**  
+> **Alexandria National University · AI Platforms — Project 8 (EngineSense-RUL)**  
 > End-to-end Predictive Maintenance & MLOps platform on the official **NASA C-MAPSS (`FD001`)** turbofan degradation dataset.  
 > Combines **Failure Classification (`RUL <= 30`)**, **RUL Regression (`RUL_MAX = 125`)**, **Online SHAP Explainability**, **Independent Anomaly Detection**, **AI Maintenance Copilot (RAG)**, **Maintenance Tickets & Human-in-the-Loop Approvals**, **Interactive Digital Twin Simulator**, **Cost Optimization**, **MLflow**, **PSI/KS Drift Monitoring**, and **Docker Compose**.
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PredictX Mission Control | NASA C-MAPSS Turbofan MLOps & Digital Twin",
+  title: "EngineSense-RUL Mission Control | NASA C-MAPSS Turbofan MLOps & Digital Twin",
   description:
     "End-to-end Predictive Maintenance & MLOps platform on NASA C-MAPSS FD001 with Interactive Turbofan Digital Twin, SHAP Explainability, RUL Regression, Anomaly Detection, and HITL Maintenance.",
 };

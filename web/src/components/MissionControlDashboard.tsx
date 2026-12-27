@@ -121,7 +121,7 @@ export default function MissionControlDashboard() {
   const [messages, setMessages] = useState<{ role: "user" | "assistant"; text: string }[]>([
     {
       role: "assistant",
-      text: "PredictX Copilot online. Connected to NASA C-MAPSS FD001 telemetry, Champion Logistic Regression (ROC-AUC 0.9985), XGBoost RUL, and Isolation Forest. Ask me anything!",
+      text: "EngineSense-RUL Copilot online. Connected to NASA C-MAPSS FD001 telemetry, Champion Logistic Regression (ROC-AUC 0.9985), XGBoost RUL, and Isolation Forest. Ask me anything!",
     },
   ]);
 
@@ -316,7 +316,7 @@ export default function MissionControlDashboard() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  PredictX <span className="text-cyan-400 font-mono text-sm">MISSION CONTROL</span>
+                  EngineSense-RUL <span className="text-cyan-400 font-mono text-sm">MISSION CONTROL</span>
                 </h1>
                 <span
                   className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border ${
@@ -986,7 +986,7 @@ export default function MissionControlDashboard() {
             <div className="flex items-center gap-2">
               <Bot className="h-4 w-4 text-cyan-300" />
               <span className="font-mono text-xs font-bold text-white uppercase tracking-wider">
-                PredictX AI Copilot
+                EngineSense-RUL AI Copilot
               </span>
             </div>
             <button

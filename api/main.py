@@ -130,7 +130,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="PredictX API — AI-Powered Predictive Maintenance Platform",
+    title="EngineSense-RUL API — AI-Powered Predictive Maintenance Platform",
     description=(
         "FastAPI backend for NASA C-MAPSS FD001 failure classification, RUL regression, "
         "SHAP explainability, independent anomaly detection, maintenance tickets, human approval, "
