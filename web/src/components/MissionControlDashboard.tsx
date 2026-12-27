@@ -263,7 +263,10 @@ export default function MissionControlDashboard() {
   );
 
   // Real health check against /api/health
-  const [apiStatus, setApiStatus] = useState<{ state: "checking" | "online" | "offline"; latencyMs: number | null }>({
+  const [apiStatus, setApiStatus] = useState<{
+    state: "checking" | "live" | "demo" | "offline";
+    latencyMs: number | null;
+  }>({
     state: "checking",
     latencyMs: null,
   });
@@ -275,8 +278,15 @@ export default function MissionControlDashboard() {
       try {
         const res = await fetch("/api/health", { cache: "no-store" });
         const ms = Math.round(performance.now() - t0);
-        if (active) {
-          setApiStatus({ state: res.ok ? "online" : "offline", latencyMs: ms });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setApiStatus({
+            state: data.mode === "live_backend" ? "live" : "demo",
+            latencyMs: ms,
+          });
+        } else {
+          setApiStatus({ state: "offline", latencyMs: null });
         }
       } catch {
         if (active) setApiStatus({ state: "offline", latencyMs: null });
@@ -320,8 +330,10 @@ export default function MissionControlDashboard() {
                 </h1>
                 <span
                   className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border ${
-                    apiStatus.state === "online"
+                    apiStatus.state === "live"
                       ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                      : apiStatus.state === "demo"
+                      ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                       : apiStatus.state === "offline"
                       ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
                       : "bg-slate-800 text-slate-300 border-slate-700"
@@ -329,15 +341,19 @@ export default function MissionControlDashboard() {
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      apiStatus.state === "online"
+                      apiStatus.state === "live"
                         ? "bg-emerald-400 animate-pulse"
+                        : apiStatus.state === "demo"
+                        ? "bg-amber-400"
                         : apiStatus.state === "offline"
                         ? "bg-rose-400"
                         : "bg-slate-400"
                     }`}
                   />
-                  {apiStatus.state === "online"
-                    ? `DEMO API ONLINE · ${apiStatus.latencyMs}ms`
+                  {apiStatus.state === "live"
+                    ? `LIVE BACKEND · ${apiStatus.latencyMs}ms`
+                    : apiStatus.state === "demo"
+                    ? `DEMO MODE · ${apiStatus.latencyMs}ms`
                     : apiStatus.state === "offline"
                     ? "API OFFLINE"
                     : "CHECKING API..."}
