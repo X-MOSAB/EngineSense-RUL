@@ -9,6 +9,7 @@ Strict leakage discipline:
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import warnings
@@ -90,7 +91,12 @@ def _evaluate_oof_cv(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Train & evaluate C-MAPSS failure classification models.")
+    parser.add_argument("--subset", default=None, choices=("FD001", "FD002", "FD003", "FD004"))
+    args = parser.parse_args()
+
     cfg = load_config()
+    dataset_id = args.subset or cfg["data"]["dataset_id"]
     seed = int(cfg["project"]["random_seed"])
     horizon = int(cfg["data"]["failure_horizon_cycles"])
     fn_cost = float(cfg["cost_matrix"]["false_negative_cost"])
@@ -102,8 +108,13 @@ def main() -> None:
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_experiment(cfg["mlflow"]["experiment_name"])
 
-    data_version = compute_data_version(raw_dir, "FD001")
-    train_df, test_df, rul_df = load_cmapss_fd001(raw_dir, "FD001", failure_horizon=horizon)
+    data_version = compute_data_version(raw_dir, dataset_id)
+    train_df, test_df, rul_df = load_cmapss_fd001(raw_dir, dataset_id, failure_horizon=horizon)
+    if dataset_id in ("FD002", "FD004"):
+        from src.data.loader import assign_operating_regimes, normalize_by_regime
+
+        train_df, test_df, _ = assign_operating_regimes(train_df, test_df, n_regimes=6, random_state=seed)
+        train_df, test_df = normalize_by_regime(train_df, test_df, sensor_cols=SENSOR_COLS)
     const_cols = find_constant_sensors(train_df, OP_SETTING_COLS + SENSOR_COLS, min_std=cfg["data"]["min_sensor_std"])
     active_sensors = [c for c in SENSOR_COLS if c not in const_cols]
 

@@ -8,7 +8,10 @@ from typing import Iterator
 
 import numpy as np
 import pandas as pd
+from sklearn.cluster import KMeans
 from sklearn.model_selection import GroupKFold, GroupShuffleSplit
+
+VALID_SUBSETS = ("FD001", "FD002", "FD003", "FD004")
 
 ID_COLS = ["unit_id", "cycle"]
 OP_SETTING_COLS = ["op_setting_1", "op_setting_2", "op_setting_3"]
@@ -153,3 +156,54 @@ def get_unit_group_folds(
     """
     gkf = GroupKFold(n_splits=n_splits)
     yield from gkf.split(df, df["label"], groups=df["unit_id"])
+
+
+def assign_operating_regimes(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    n_regimes: int = 6,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, pd.DataFrame, KMeans]:
+    """Cluster operating conditions (op_setting_1..3) strictly on training data.
+
+    Useful for multi-regime C-MAPSS subsets (FD002, FD004), which contain 6
+    distinct flight regimes (altitude, Mach, throttle resolver angle).
+    """
+    km = KMeans(n_clusters=n_regimes, n_init=10, random_state=random_state)
+    tr = train_df.copy()
+    te = test_df.copy()
+    tr["regime"] = km.fit_predict(tr[OP_SETTING_COLS].to_numpy(dtype=np.float64))
+    te["regime"] = km.predict(te[OP_SETTING_COLS].to_numpy(dtype=np.float64))
+    return tr, te, km
+
+
+def normalize_by_regime(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    sensor_cols: list[str],
+    regime_col: str = "regime",
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Standardize sensor channels within each operating regime using train-only stats."""
+    tr = train_df.copy()
+    te = test_df.copy()
+    stats = tr.groupby(regime_col)[sensor_cols].agg(["mean", "std"])
+    global_mean = tr[sensor_cols].mean()
+    global_std = tr[sensor_cols].std(ddof=0).replace(0.0, 1.0)
+
+    for df in (tr, te):
+        for col in sensor_cols:
+            means = df[regime_col].map(stats[(col, "mean")]).fillna(global_mean[col])
+            stds = df[regime_col].map(stats[(col, "std")]).replace(0.0, np.nan).fillna(global_std[col])
+            df[col] = (df[col] - means) / stds
+    return tr, te
+
+
+def load_cmapss_subset(
+    raw_dir: str | Path,
+    dataset_id: str = "FD001",
+    failure_horizon: int = 30,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Load any NASA C-MAPSS subset (FD001, FD002, FD003, or FD004)."""
+    if dataset_id not in VALID_SUBSETS:
+        raise ValueError(f"Unsupported dataset_id '{dataset_id}'. Expected one of {VALID_SUBSETS}.")
+    return load_cmapss_fd001(raw_dir=raw_dir, dataset_id=dataset_id, failure_horizon=failure_horizon)
