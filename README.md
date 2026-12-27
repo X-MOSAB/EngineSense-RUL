@@ -45,6 +45,23 @@ Explicit cost assumption: **$C_{\text{FN}} = 10$, $C_{\text{FP}} = 1$** (missed 
 
 ---
 
+## Generalization Test
+
+The model was trained on FD001 only and evaluated on FD003 without retraining.
+Both tests use 100 test engines, with the true RUL capped at 125 cycles.
+
+| Metric | FD001 | FD003 (unseen) |
+|---|---|---|
+| MAE (cycles) | 8.69 | 18.48 |
+| RMSE (cycles) | 12.03 | 25.24 |
+| Over-predicted engines (out of 100) | 51 | 65 |
+
+**Conclusion:** Errors more than double on FD003, which adds a fan degradation
+fault on top of the HPC degradation seen in FD001. The model does not generalize
+well to unseen fault modes and needs retraining before being used on them.
+
+---
+
 ## Quick Start (Reproduce From Scratch)
 
 ### 1. Setup & Download Data
