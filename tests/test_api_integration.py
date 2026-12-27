@@ -19,6 +19,7 @@ from src.db import init_db
 from src.explainability import SHAPExplainabilityService
 from src.features import build_causal_features, build_preprocessing_pipeline
 from src.inference import PredictiveMaintenanceService
+from src.monitoring import PredictionLogger
 from src.rul import RULPredictionService
 
 
@@ -96,6 +97,7 @@ def test_api_end_to_end_flows(tmp_path: Path) -> None:
     api_main.rul_service = RULPredictionService(model_dir=model_dir)
     api_main.anomaly_service = AnomalyDetectionService(model_dir=model_dir)
     api_main.shap_service = SHAPExplainabilityService(predictor=api_main.service, reports_dir=tmp_path)
+    api_main.pred_logger = PredictionLogger(log_path=tmp_path / "predictions.jsonl")
     api_main.service.load()
     api_main.rul_service.load()
     api_main.anomaly_service.load()

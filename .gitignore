@@ -70,6 +70,7 @@ desktop.ini
 *.log
 tmp/
 temp/
+backups/
 
 # Next.js / Vercel Web App
 web/node_modules/

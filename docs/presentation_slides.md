@@ -28,10 +28,10 @@ Reducing Unplanned Downtime with Real-Time Failure Alerts
 - Top signals: engine cycle age, HPC/LPT temperatures & pressures, fan/core speeds, and fuel-flow ratio.
 
 ### Slide 6 · Held-Out Test Performance (100 Unseen Engines)
-- **Champion Model:** Logistic Regression (`threshold = 0.095`, tuned for `10:1` FN:FP cost ratio).
+- **Champion Model:** Logistic Regression (`threshold = 0.135`, tuned for `10:1` FN:FP cost ratio).
 - **Last-cycle benchmark (100 engines):** **100% Recall (0 missed failures)**, 89.3% Precision, **94.3% F1**, **0.9984 ROC-AUC**.
-- **All test cycles (13,096 rows):** **97.59% Recall**, 66.8% Precision, **0.9985 ROC-AUC**, **0.9499 PR-AUC**.
-- All 8 missed cycles were right on the boundary (`RUL >= 20`); 96.9% of false alarms were early warnings (`RUL <= 50`).
+- **All test cycles (13,096 rows):** **95.78% Recall**, 69.13% Precision, **0.9985 ROC-AUC**, **0.9503 PR-AUC**.
+- Only `14` missed cycles out of `332` positive cycles and `142` false alarms (Total Cost: `282.0`).
 
 ### Slide 7 · Live Demo Flow
 1. Start API + Dashboard + MLflow (`docker-compose up --build`).

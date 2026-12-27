@@ -5,7 +5,7 @@
 - **Backend Store:** `sqlite:///mlflow.db` (local) / `/mlflow/mlflow.db` (Docker service).
 - **Experiment:** `cmapss_fd001_predictive_maintenance`.
 - **Registered Model:** `turbofan_failure_classifier` (Champion: **version `1`**, `logistic_regression`, `data_version = ae9e90404ec8fea1`).
-- **Logged Artifacts:** Parameters (hyperparameters, horizon `N=30`, cost matrix, feature count `286`, threshold `0.095`), validation & test metrics (`recall`, `precision`, `f1`, `roc_auc`, `pr_auc`, `total_cost`), and the serialized model.
+- **Logged Artifacts:** Parameters (hyperparameters, horizon `N=30`, cost matrix, feature count `286`, threshold `0.135`), validation & test metrics (`recall`, `precision`, `f1`, `roc_auc`, `pr_auc`, `total_cost`), and the serialized model.
 
 ## 2. Training–Serving Parity
 

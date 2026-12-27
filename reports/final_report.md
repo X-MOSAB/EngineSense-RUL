@@ -12,8 +12,8 @@
 This project delivers a complete, reproducible, containerized **predictive maintenance and MLOps platform** built on the official **NASA C-MAPSS (`FD001`)** turbofan degradation dataset (`data_version: ae9e90404ec8fea1`).
 
 The system predicts whether an engine will fail within the next **N = 30 operational cycles**, enabling proactive maintenance scheduling before unplanned breakdown. On the **untouched official NASA test set (`test_FD001.txt`, 100 unseen engines)**:
-- **Champion Model (`logistic_regression`, threshold = `0.095`):**
-  - **All cycles (`13,096` rows, `332` positive):** Recall = **`97.59%`**, Precision = **`66.80%`**, F1 = **`79.31%`**, ROC-AUC = **`0.9985`**, PR-AUC = **`0.9499`**, Total Cost = **`241.0`** (`8` FN, `161` FP).
+- **Champion Model (`logistic_regression`, threshold = `0.135`):**
+  - **All cycles (`13,096` rows, `332` positive):** Recall = **`95.78%`**, Precision = **`69.13%`**, F1 = **`80.30%`**, ROC-AUC = **`0.9985`**, PR-AUC = **`0.9503`**, Total Cost = **`282.0`** (`14` FN, `142` FP).
   - **Last observed cycle per engine (`100` engines, `25` positive):** **Recall = `100.0%` (`0` missed failures)**, Precision = **`89.29%`**, F1 = **`94.34%`**, ROC-AUC = **`0.9984`**, PR-AUC = **`0.9952`**.
 - **Error Profile:** 100% of the 8 missed cycles occurred at `RUL >= 20` (median `30.0`, right on the decision boundary), and 96.9% of false alarms occurred at `RUL <= 50` (early wear-out warnings).
 
