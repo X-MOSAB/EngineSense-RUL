@@ -395,7 +395,7 @@ def main() -> None:
     (MODEL_DIR / "champion_metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     # Save reference sensor sample for drift monitoring
-    train_df[active_sensors].to_parquet(ROOT / "data" / "processed" / "reference_sensors.parquet", index=False) if False else train_df[active_sensors].to_csv(MODEL_DIR / "reference_sensors.csv", index=False)
+    train_df[active_sensors].to_csv(MODEL_DIR / "reference_sensors.csv", index=False)
 
     # --- Error analysis on champion (held-out test) ---
     cp = test_probs_all[champion_name]
