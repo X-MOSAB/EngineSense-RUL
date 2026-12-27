@@ -47,18 +47,17 @@ Explicit cost assumption: **$C_{\text{FN}} = 10$, $C_{\text{FP}} = 1$** (missed 
 
 ## Generalization Test
 
-The model was trained on FD001 only and evaluated on FD003 without retraining.
-Both tests use 100 test engines, with the true RUL capped at 125 cycles.
+The production RUL model was trained on `FD001` only and evaluated on `FD003` without retraining, then compared against a multi-subset `FD001 + FD003` XGBoost RUL model (`scripts/compare_fd001_fd003.py`, saved in `reports/generalization_fd001_fd003.json`).
+All tests use 100 unseen test engines per subset, with the true RUL capped at 125 cycles.
 
-| Metric | FD001 | FD003 (unseen) |
-|---|---|---|
-| MAE (cycles) | 8.69 | 18.48 |
-| RMSE (cycles) | 12.03 | 25.24 |
-| Over-predicted engines (out of 100) | 51 | 65 |
+| Training Set | Test Set | MAE (cycles) | RMSE (cycles) | Over-predicted engines (out of 100) |
+|---|---|---:|---:|---:|
+| `FD001` only (baseline) | `FD001` | `8.69` | `12.03` | `51` |
+| `FD001` only (baseline) | `FD003` (unseen) | `18.48` | `25.24` | `65` |
+| **`FD001 + FD003` (retrained)** | **`FD001`** | **`8.41`** | **`11.59`** | **`51`** |
+| **`FD001 + FD003` (retrained)** | **`FD003`** | **`9.33`** | **`12.65`** | **`57`** |
 
-**Conclusion:** Errors more than double on FD003, which adds a fan degradation
-fault on top of the HPC degradation seen in FD001. The model does not generalize
-well to unseen fault modes and needs retraining before being used on them.
+**Conclusion:** Errors more than double on unseen `FD003` (which adds a fan degradation fault on top of `FD001`'s HPC degradation). Retraining on `FD001 + FD003` cuts `FD003` error in half (`MAE: 18.48 → 9.33`, `-49.5%`; `RMSE: 25.24 → 12.65`, `-49.9%`) while also slightly improving `FD001` (`MAE: 8.69 → 8.41`).
 
 ---
 

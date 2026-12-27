@@ -1,0 +1,32 @@
+{
+  "rul_max": 125,
+  "n_features": 286,
+  "fd001_only_model": {
+    "FD001": {
+      "engines": 100,
+      "mae": 8.69,
+      "rmse": 12.03,
+      "over_predicted": 51
+    },
+    "FD003": {
+      "engines": 100,
+      "mae": 18.48,
+      "rmse": 25.24,
+      "over_predicted": 65
+    }
+  },
+  "fd001_plus_fd003_model": {
+    "FD001": {
+      "engines": 100,
+      "mae": 8.41,
+      "rmse": 11.59,
+      "over_predicted": 51
+    },
+    "FD003": {
+      "engines": 100,
+      "mae": 9.33,
+      "rmse": 12.65,
+      "over_predicted": 57
+    }
+  }
+}
