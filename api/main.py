@@ -609,13 +609,15 @@ def api_copilot_chat(req: CopilotChatRequest, db: Session = Depends(get_db)) -> 
 
 
 @app.get("/telemetry/predictions", tags=["telemetry"])
-def api_telemetry_predictions(limit: int = Query(500, ge=1, le=5000), db: Session = Depends(get_db)) -> dict[str, Any]:
-    rows = (
-        db.query(PredictionRecord)
-        .order_by(PredictionRecord.created_at.desc())
-        .limit(limit)
-        .all()
-    )
+def api_telemetry_predictions(
+    limit: int = Query(500, ge=1, le=5000),
+    source: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    q = db.query(PredictionRecord)
+    if source:
+        q = q.filter(PredictionRecord.source == source)
+    rows = q.order_by(PredictionRecord.created_at.desc()).limit(limit).all()
     return {
         "predictions": [
             {
@@ -629,6 +631,8 @@ def api_telemetry_predictions(limit: int = Query(500, ge=1, le=5000), db: Sessio
                 "model_name": p.model_name,
                 "model_version": p.model_version,
                 "latency_ms": p.latency_ms,
+                "source": p.source or "api",
+                "session_id": p.session_id,
                 "timestamp": p.created_at.isoformat(),
             }
             for p in rows
@@ -636,11 +640,31 @@ def api_telemetry_predictions(limit: int = Query(500, ge=1, le=5000), db: Sessio
     }
 
 
+@app.get("/telemetry/sensors", tags=["telemetry"])
+def api_telemetry_sensors(
+    unit_id: int | None = Query(None),
+    limit: int = Query(500, ge=1, le=5000),
+) -> dict[str, Any]:
+    records = pred_logger.read_all()
+    if unit_id is not None:
+        records = [r for r in records if int(r.get("unit_id", -1)) == int(unit_id)]
+    records = [r for r in records if r.get("sensors")]
+    return {"records": records[-limit:]}
+
+
 @app.get("/telemetry/summary", tags=["telemetry"])
-def api_telemetry_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
+def api_telemetry_summary(
+    source: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     engines = db.query(EngineRecord).order_by(EngineRecord.unit_id.asc()).all()
-    rul_hist = db.query(RULPredictionRecord).order_by(RULPredictionRecord.created_at.desc()).limit(200).all()
-    anom_hist = db.query(AnomalyEventRecord).order_by(AnomalyEventRecord.created_at.desc()).limit(200).all()
+    rul_q = db.query(RULPredictionRecord)
+    anom_q = db.query(AnomalyEventRecord)
+    if source:
+        rul_q = rul_q.filter(RULPredictionRecord.source == source)
+        anom_q = anom_q.filter(AnomalyEventRecord.source == source)
+    rul_hist = rul_q.order_by(RULPredictionRecord.created_at.desc()).limit(200).all()
+    anom_hist = anom_q.order_by(AnomalyEventRecord.created_at.desc()).limit(200).all()
     return {
         "engines": [
             {
@@ -659,6 +683,8 @@ def api_telemetry_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "cycle": r.cycle,
                 "predicted_rul_cycles": r.predicted_rul_cycles,
                 "urgency_level": r.urgency_level,
+                "source": r.source or "api",
+                "session_id": r.session_id,
                 "created_at": r.created_at.isoformat(),
             }
             for r in rul_hist
@@ -670,6 +696,8 @@ def api_telemetry_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "anomaly_score": a.anomaly_score,
                 "is_anomaly": a.is_anomaly,
                 "anomaly_severity": a.anomaly_severity,
+                "source": a.source or "api",
+                "session_id": a.session_id,
                 "created_at": a.created_at.isoformat(),
             }
             for a in anom_hist

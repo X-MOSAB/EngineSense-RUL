@@ -13,7 +13,6 @@ import requests
 import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
-LOG_PATH = Path(os.getenv("MONITORING_LOG_PATH", "monitoring_logs/predictions.jsonl"))
 REPORT_DIR = Path("reports")
 
 st.set_page_config(
@@ -65,16 +64,11 @@ def _api_patch(path: str, payload: dict, timeout: int = 5) -> dict | None:
         return {"_error": str(exc), "_status": 0}
 
 
-def _load_jsonl_logs() -> pd.DataFrame:
-    if not LOG_PATH.exists():
-        return pd.DataFrame()
-    rows = []
-    with LOG_PATH.open("r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                rows.append(json.loads(line))
-    return pd.DataFrame(rows)
+def _load_api_sensors() -> pd.DataFrame:
+    resp = _api_get("/telemetry/sensors", params={"limit": 1000})
+    if isinstance(resp, dict) and resp.get("records"):
+        return pd.DataFrame(resp["records"])
+    return pd.DataFrame()
 
 
 PAGES = [
@@ -111,18 +105,19 @@ with st.sidebar:
     else:
         st.error(f"API Unreachable ({API_URL})")
 
-telemetry = _api_get("/telemetry/summary")
+source_filter = st.sidebar.selectbox("Data Source Filter", ["All", "api", "digital_twin"])
+src_param = None if source_filter == "All" else source_filter
+telemetry_params = {"source": src_param} if src_param else None
+pred_params = {"limit": 1000}
+if src_param:
+    pred_params["source"] = src_param
+
+telemetry = _api_get("/telemetry/summary", params=telemetry_params)
 telemetry_ok = isinstance(telemetry, dict) and "_error" not in telemetry
-pred_resp = _api_get("/telemetry/predictions", params={"limit": 1000})
+pred_resp = _api_get("/telemetry/predictions", params=pred_params)
 pred_ok = isinstance(pred_resp, dict) and "_error" not in pred_resp
-if pred_ok and pred_resp.get("predictions"):
-    api_preds_df = pd.DataFrame(pred_resp["predictions"])
-else:
-    api_preds_df = pd.DataFrame()
-jsonl_df = _load_jsonl_logs()
-# Prefer SQLite via API as the single source of truth for predictions;
-# keep JSONL fallback for raw per-sensor snapshots and offline API mode.
-logs_df = api_preds_df if not api_preds_df.empty else jsonl_df
+logs_df = pd.DataFrame(pred_resp["predictions"]) if pred_ok and pred_resp.get("predictions") else pd.DataFrame()
+sensors_df = _load_api_sensors()
 
 # ---------------------------------------------------------------------------
 # 1. Executive Overview
@@ -171,9 +166,9 @@ elif page == "2. Machine Health Monitoring":
     st.header("Machine Health Monitoring")
     st.caption("Live NASA C-MAPSS sensor telemetry (no fabricated vibration/humidity channels).")
 
-    sensor_df_src = jsonl_df if not jsonl_df.empty else logs_df
+    sensor_df_src = sensors_df
     if sensor_df_src.empty:
-        st.info("No sensor telemetry logged yet. Run `python simulator/replay.py` or `/predict` first.")
+        st.info("No sensor telemetry logged yet. Run `python simulator/replay.py`, step the Digital Twin, or call `/predict` first.")
     else:
         units = sorted(sensor_df_src["unit_id"].unique().tolist())
         sel_unit = st.selectbox("Select Engine Unit", units)

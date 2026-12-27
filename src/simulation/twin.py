@@ -195,6 +195,8 @@ class DigitalTwinSimulator:
                         model_name=pred_out["model_name"],
                         model_version=pred_out["model_version"],
                         latency_ms=pred_latency_ms,
+                        source="digital_twin",
+                        session_id=sess.id,
                     )
                 )
                 eng.last_failure_probability = pred_out["failure_probability"]
@@ -210,6 +212,8 @@ class DigitalTwinSimulator:
                         urgency_level=rul_out["urgency_level"],
                         model_name=rul_out["model_name"],
                         model_version=rul_out["model_version"],
+                        source="digital_twin",
+                        session_id=sess.id,
                     )
                 )
                 eng.last_predicted_rul = rul_out["predicted_rul_cycles"]
@@ -226,6 +230,8 @@ class DigitalTwinSimulator:
                         contributing_features_json=json.dumps(anom_out["contributing_features"]),
                         model_name=anom_out["model_name"],
                         model_version=anom_out["model_version"],
+                        source="digital_twin",
+                        session_id=sess.id,
                     )
                 )
                 eng.last_anomaly_score = anom_out["anomaly_score"]

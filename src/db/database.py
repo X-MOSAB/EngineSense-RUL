@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -46,12 +46,42 @@ def SessionLocal() -> Session:
     return _SessionLocal()
 
 
+def _ensure_sqlite_columns(eng: Engine) -> None:
+    """Safely add newer optional tracking columns to existing SQLite tables."""
+    if not str(eng.url).startswith("sqlite"):
+        return
+    inspector = inspect(eng)
+    migrations = {
+        "predictions": [
+            ("source", "VARCHAR(32) DEFAULT 'api'"),
+            ("session_id", "VARCHAR(64)"),
+        ],
+        "rul_predictions": [
+            ("source", "VARCHAR(32) DEFAULT 'api'"),
+            ("session_id", "VARCHAR(64)"),
+        ],
+        "anomaly_events": [
+            ("source", "VARCHAR(32) DEFAULT 'api'"),
+            ("session_id", "VARCHAR(64)"),
+        ],
+    }
+    with eng.begin() as conn:
+        for table, cols in migrations.items():
+            if not inspector.has_table(table):
+                continue
+            existing = {c["name"] for c in inspector.get_columns(table)}
+            for col_name, col_def in cols:
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+
+
 def init_db(db_url: str | None = None) -> Engine:
     """Create all operational tables if they do not exist."""
     import src.db.models  # noqa: F401  # ensure models are registered on Base.metadata
 
     eng = get_engine(db_url=db_url)
     Base.metadata.create_all(bind=eng)
+    _ensure_sqlite_columns(eng)
     return eng
 
 

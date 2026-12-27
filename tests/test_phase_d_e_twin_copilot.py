@@ -108,9 +108,15 @@ def test_digital_twin_persists_predictions_and_logs(tmp_path: Path) -> None:
         sim.step_session(db=db, session_id=started["session_id"], step_size=5)
 
         assert db.query(EngineRecord).filter(EngineRecord.unit_id == 31).first() is not None
-        assert db.query(PredictionRecord).filter(PredictionRecord.unit_id == 31).count() == 2
-        assert db.query(RULPredictionRecord).filter(RULPredictionRecord.engine_id == 31).count() == 2
-        assert db.query(AnomalyEventRecord).filter(AnomalyEventRecord.engine_id == 31).count() == 2
+        preds = db.query(PredictionRecord).filter(PredictionRecord.unit_id == 31).all()
+        assert len(preds) == 2
+        assert all(p.source == "digital_twin" and p.session_id == started["session_id"] for p in preds)
+        ruls = db.query(RULPredictionRecord).filter(RULPredictionRecord.engine_id == 31).all()
+        assert len(ruls) == 2
+        assert all(r.source == "digital_twin" and r.session_id == started["session_id"] for r in ruls)
+        anoms = db.query(AnomalyEventRecord).filter(AnomalyEventRecord.engine_id == 31).all()
+        assert len(anoms) == 2
+        assert all(a.source == "digital_twin" and a.session_id == started["session_id"] for a in anoms)
         logged = logger.read_all()
         assert len(logged) == 2
         assert all(r["unit_id"] == 31 for r in logged)
