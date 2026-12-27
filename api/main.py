@@ -608,6 +608,34 @@ def api_copilot_chat(req: CopilotChatRequest, db: Session = Depends(get_db)) -> 
     return CopilotChatResponse(**res)
 
 
+@app.get("/telemetry/predictions", tags=["telemetry"])
+def api_telemetry_predictions(limit: int = Query(500, ge=1, le=5000), db: Session = Depends(get_db)) -> dict[str, Any]:
+    rows = (
+        db.query(PredictionRecord)
+        .order_by(PredictionRecord.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return {
+        "predictions": [
+            {
+                "unit_id": p.unit_id,
+                "cycle": p.cycle,
+                "failure_probability": p.failure_probability,
+                "risk_level": p.risk_level,
+                "alert_flag": p.alert_flag,
+                "predicted_label": p.predicted_label,
+                "threshold_used": p.threshold_used,
+                "model_name": p.model_name,
+                "model_version": p.model_version,
+                "latency_ms": p.latency_ms,
+                "timestamp": p.created_at.isoformat(),
+            }
+            for p in rows
+        ]
+    }
+
+
 @app.get("/telemetry/summary", tags=["telemetry"])
 def api_telemetry_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
     engines = db.query(EngineRecord).order_by(EngineRecord.unit_id.asc()).all()

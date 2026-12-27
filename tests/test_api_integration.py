@@ -128,6 +128,12 @@ def test_api_end_to_end_flows(tmp_path: Path) -> None:
     assert ar.status_code == 200
     assert 0.0 <= ar.json()["anomaly_score"] <= 1.0
 
+    tp = client.get("/telemetry/predictions")
+    assert tp.status_code == 200
+    preds_list = tp.json()["predictions"]
+    assert len(preds_list) >= 1
+    assert preds_list[0]["unit_id"] == 99
+
     # 3. Tickets & Human Approval
     tr = client.post("/tickets", json={
         "engine_id": 99,

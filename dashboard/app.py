@@ -111,9 +111,18 @@ with st.sidebar:
     else:
         st.error(f"API Unreachable ({API_URL})")
 
-logs_df = _load_jsonl_logs()
 telemetry = _api_get("/telemetry/summary")
 telemetry_ok = isinstance(telemetry, dict) and "_error" not in telemetry
+pred_resp = _api_get("/telemetry/predictions", params={"limit": 1000})
+pred_ok = isinstance(pred_resp, dict) and "_error" not in pred_resp
+if pred_ok and pred_resp.get("predictions"):
+    api_preds_df = pd.DataFrame(pred_resp["predictions"])
+else:
+    api_preds_df = pd.DataFrame()
+jsonl_df = _load_jsonl_logs()
+# Prefer SQLite via API as the single source of truth for predictions;
+# keep JSONL fallback for raw per-sensor snapshots and offline API mode.
+logs_df = api_preds_df if not api_preds_df.empty else jsonl_df
 
 # ---------------------------------------------------------------------------
 # 1. Executive Overview
@@ -162,12 +171,13 @@ elif page == "2. Machine Health Monitoring":
     st.header("Machine Health Monitoring")
     st.caption("Live NASA C-MAPSS sensor telemetry (no fabricated vibration/humidity channels).")
 
-    if logs_df.empty:
+    sensor_df_src = jsonl_df if not jsonl_df.empty else logs_df
+    if sensor_df_src.empty:
         st.info("No sensor telemetry logged yet. Run `python simulator/replay.py` or `/predict` first.")
     else:
-        units = sorted(logs_df["unit_id"].unique().tolist())
+        units = sorted(sensor_df_src["unit_id"].unique().tolist())
         sel_unit = st.selectbox("Select Engine Unit", units)
-        sub = logs_df[logs_df["unit_id"] == sel_unit].sort_values("cycle")
+        sub = sensor_df_src[sensor_df_src["unit_id"] == sel_unit].sort_values("cycle")
         if "sensors" in sub.columns and sub["sensors"].notna().any():
             sensor_df = pd.json_normalize(sub["sensors"])
             sensor_df["cycle"] = sub["cycle"].to_numpy()
