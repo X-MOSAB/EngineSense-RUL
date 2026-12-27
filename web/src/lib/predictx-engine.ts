@@ -1,3 +1,4 @@
+import predictions from "@/data/predictions.json";
 import mlopsData from "@/data/mlops_metrics.json";
 
 export type SensorKey =
@@ -46,15 +47,8 @@ export interface EngineUnit {
   trajectory: TelemetryRow[];
 }
 
-export interface Perturbations {
-  s4Delta: number; // LPT outlet temp (°R)
-  s11Delta: number; // HPC static pressure (psia)
-  s14Delta: number; // Corrected core speed (rpm)
-  s15Delta: number; // Bypass ratio
-}
-
 export interface ShapDriver {
-  sensor: SensorKey;
+  sensor: string;
   label: string;
   featureName: string;
   value: number;
@@ -124,119 +118,54 @@ export const SENSOR_CATALOG: Record<
   s21: { name: "LPT Coolant Bleed (W32)", unit: "lbm/s", baseline: 23.33, std: 0.1, direction: -1, zone: "nozzle", weight: 0.85 },
 };
 
-export function applyPerturbations(row: TelemetryRow, p: Perturbations): TelemetryRow {
-  return {
-    ...row,
-    s4: Number((row.s4 + p.s4Delta).toFixed(4)),
-    s11: Number((row.s11 + p.s11Delta).toFixed(4)),
-    s14: Number((row.s14 + p.s14Delta).toFixed(4)),
-    s15: Number((row.s15 + p.s15Delta).toFixed(4)),
-  };
-}
+type Precomputed = Record<string, { p: number[]; r: number[]; a: number[]; s: [string, number, number][][] }>;
+const PRED = predictions as unknown as Precomputed;
 
-export function computeEngineInference(
-  row: TelemetryRow,
-  unitTotalCycles: number,
-  perturbations: Perturbations = { s4Delta: 0, s11Delta: 0, s14Delta: 0, s15Delta: 0 }
-): InferenceResult {
-  const effective = applyPerturbations(row, perturbations);
-  const progressRatio = row.c / Math.max(1, unitTotalCycles);
+/** Real model outputs, precomputed by scripts/export_web_predictions.py. */
+export function getEngineInference(unitId: number, row: TelemetryRow): InferenceResult {
+  const u = PRED[String(unitId)];
+  const i = row.c - 1;
+  const failureProbability = u.p[i];
+  const predictedRul = u.r[i];
+  const anomalyScore = u.a[i];
+  const { threshold, risk_levels } = mlopsData.champion;
 
-  const shapDrivers: ShapDriver[] = [];
-  let weightedSum = 0;
-  let anomalyEnergy = 0;
-
-  const zoneTotals: Record<EngineZone, { sum: number; count: number }> = {
-    intake: { sum: 0, count: 0 },
-    compressor: { sum: 0, count: 0 },
-    combustor: { sum: 0, count: 0 },
-    turbine: { sum: 0, count: 0 },
-    nozzle: { sum: 0, count: 0 },
-  };
-
-  (Object.keys(SENSOR_CATALOG) as SensorKey[]).forEach((key) => {
-    const spec = SENSOR_CATALOG[key];
-    const val = effective[key];
-    const zScore = ((val - spec.baseline) / spec.std) * spec.direction;
-    const contrib = Number((zScore * spec.weight * 0.28).toFixed(3));
-    weightedSum += contrib;
-    anomalyEnergy += Math.abs(zScore);
-
-    const stress = Math.max(0, Math.min(1, (zScore + 1.0) / 3.8));
-    zoneTotals[spec.zone].sum += stress;
-    zoneTotals[spec.zone].count += 1;
-
-    shapDrivers.push({
-      sensor: key,
-      label: spec.name,
-      featureName: `${key}_z_score`,
-      value: val,
-      contribution: contrib,
-      direction: contrib >= 0 ? "risk_up" : "risk_down",
-      zone: spec.zone,
-    });
+  const shapDrivers: ShapDriver[] = u.s[i].map(([featureName, value, contribution]) => {
+    const spec = SENSOR_CATALOG[featureName.split("_")[0] as SensorKey];
+    return {
+      sensor: spec ? featureName.split("_")[0] : "cycle",
+      label: spec ? `${spec.name} (${featureName})` : "Engine age in cycles",
+      featureName,
+      value,
+      contribution,
+      direction: contribution >= 0 ? "risk_up" : "risk_down",
+      zone: spec ? spec.zone : "compressor",
+    };
   });
 
-  shapDrivers.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
-
-  // Sensor-only degradation estimate (NO ground-truth RUL leakage)
-  const t0 = typeof performance !== "undefined" ? performance.now() : 0;
-  const pertBoost =
-    perturbations.s4Delta * 0.14 +
-    perturbations.s11Delta * 4.2 +
-    perturbations.s14Delta * 0.04 +
-    perturbations.s15Delta * 22.0;
-
-  const logit = -2.1 + weightedSum * 0.9 + progressRatio * 1.4 + pertBoost;
-  const failureProbability = Number(Math.max(0.002, Math.min(0.999, 1 / (1 + Math.exp(-logit)))).toFixed(4));
-
-  const threshold = mlopsData.champion.threshold; // 0.135
-  const alertFlag = failureProbability >= threshold;
-  const riskLevel: "HIGH" | "MEDIUM" | "LOW" =
-    failureProbability >= 0.6 ? "HIGH" : failureProbability >= threshold ? "MEDIUM" : "LOW";
-
-  // Estimated RUL derived solely from sensor degradation score (NO trueRul used)
-  const pertRulPenalty =
-    Math.max(0, perturbations.s4Delta) * 1.4 +
-    Math.max(0, perturbations.s11Delta) * 42 +
-    Math.max(0, perturbations.s15Delta) * 180;
-  const degradationIndex = Math.max(0, Math.min(1, (weightedSum + 2.5) / 8.0));
-  const rawPredictedRul = Math.min(125, Math.max(0, 125 * (1 - degradationIndex * 0.85) - pertRulPenalty));
-  const predictedRul = Number(rawPredictedRul.toFixed(1));
-
-  // Sensor-deviation anomaly score
-  const meanZ = anomalyEnergy / 15;
-  const anomalyScore = Number(
-    Math.max(0.18, Math.min(0.98, 0.36 + meanZ * 0.17 + progressRatio * 0.12)).toFixed(4)
-  );
-  const isAnomaly = anomalyScore >= mlopsData.anomaly.threshold;
-
-  const healthIndex = Number(
-    Math.max(2, Math.min(99.5, (1 - failureProbability) * 70 + (predictedRul / 125) * 30)).toFixed(1)
-  );
-
-  const zoneStress: Record<EngineZone, number> = {
-    intake: Number((zoneTotals.intake.sum / Math.max(1, zoneTotals.intake.count)).toFixed(2)),
-    compressor: Number((zoneTotals.compressor.sum / Math.max(1, zoneTotals.compressor.count)).toFixed(2)),
-    combustor: Number((zoneTotals.combustor.sum / Math.max(1, zoneTotals.combustor.count)).toFixed(2)),
-    turbine: Number((zoneTotals.turbine.sum / Math.max(1, zoneTotals.turbine.count)).toFixed(2)),
-    nozzle: Number((zoneTotals.nozzle.sum / Math.max(1, zoneTotals.nozzle.count)).toFixed(2)),
-  };
-
-  const elapsed = typeof performance !== "undefined" ? performance.now() - t0 : 0;
+  // Colouring of the engine drawing only: sensor deviation from baseline, not a model output.
+  const totals: Record<EngineZone, number[]> = { intake: [], compressor: [], combustor: [], turbine: [], nozzle: [] };
+  (Object.keys(SENSOR_CATALOG) as SensorKey[]).forEach((key) => {
+    const s = SENSOR_CATALOG[key];
+    const z = ((row[key] - s.baseline) / s.std) * s.direction;
+    totals[s.zone].push(Math.max(0, Math.min(1, (z + 1) / 3.8)));
+  });
+  const zoneStress = Object.fromEntries(
+    Object.entries(totals).map(([k, v]) => [k, Number((v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)).toFixed(2))])
+  ) as Record<EngineZone, number>;
 
   return {
     failureProbability,
-    riskLevel,
-    alertFlag,
-    predictedLabel: alertFlag ? 1 : 0,
+    riskLevel: failureProbability >= risk_levels.medium_max ? "HIGH" : failureProbability >= risk_levels.low_max ? "MEDIUM" : "LOW",
+    alertFlag: failureProbability >= threshold,
+    predictedLabel: failureProbability >= threshold ? 1 : 0,
     predictedRul,
     anomalyScore,
-    isAnomaly,
-    healthIndex,
-    shapDrivers: shapDrivers.slice(0, 8),
+    isAnomaly: anomalyScore >= mlopsData.anomaly.threshold,
+    healthIndex: Number(((1 - failureProbability) * 70 + (Math.min(125, predictedRul) / 125) * 30).toFixed(1)),
+    shapDrivers,
     zoneStress,
-    latencyMs: Number(elapsed.toFixed(2)),
+    latencyMs: 0,
   };
 }
 
@@ -261,7 +190,7 @@ export function queryCopilot(
   }
 
   if (q.includes("cost") || q.includes("threshold") || q.includes("0.135")) {
-    return `**Cost-Sensitive Threshold Optimization**:\n- Our asymmetric cost matrix sets **$C_{\\text{FN}} = 10$** (missed failure) vs **$C_{\\text{FP}} = 1$** (false alarm).\n- Moving the Logistic Regression threshold from default \`0.50\` to **\`0.135\`** (tuned strictly via 5-fold \`GroupKFold\` CV with zero unit leakage) cuts missed failures from 89 to 33 in CV and drops total validation cost from **1,174** down to **893**.\n- On the 100 unseen NASA test engines, this achieves **0 False Negatives** at the final observed cycle.`;
+    return `**Cost-Sensitive Threshold Optimization**:\n- Our asymmetric cost matrix sets **$C_{\\text{FN}} = 10$** (missed failure) vs **$C_{\\text{FP}} = 1$** (false alarm).\n- Moving the Logistic Regression threshold from default \`0.50\` to **\`0.135\`** (tuned strictly via 5-fold \`GroupKFold\` CV with zero unit leakage) cuts missed failures from 98 to 33 in CV and drops total validation cost from **1,270** down to **893**.\n- On the 100 unseen NASA test engines, this achieves **0 False Negatives** at the final observed cycle.`;
   }
 
   if (q.includes("feature") || q.includes("286") || q.includes("ablation") || q.includes("shap")) {

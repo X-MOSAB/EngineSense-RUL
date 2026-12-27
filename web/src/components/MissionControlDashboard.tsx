@@ -7,7 +7,6 @@ import {
   Bot,
   CheckCircle2,
   Cpu,
-  Flame,
   Gauge,
   Layers,
   Pause,
@@ -17,7 +16,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Sliders,
   Sparkles,
   Terminal,
   Wrench,
@@ -27,11 +25,10 @@ import {
 import nasaData from "@/data/nasa_fd001.json";
 import mlopsData from "@/data/mlops_metrics.json";
 import {
-  computeEngineInference,
+  getEngineInference,
   EngineUnit,
   EngineZone,
   MaintenanceTicket,
-  Perturbations,
   queryCopilot,
 } from "@/lib/predictx-engine";
 import JetEngineTwin from "@/components/JetEngineTwin";
@@ -43,14 +40,11 @@ import {
 
 type TabId = "twin" | "fleet" | "mlops" | "tickets";
 
-const FLEET = nasaData.fleet as EngineUnit[];
-
-const DEFAULT_PERTURBATIONS: Perturbations = {
-  s4Delta: 0,
-  s11Delta: 0,
-  s14Delta: 0,
-  s15Delta: 0,
-};
+// Fleet values are the model outputs at each engine's last observed cycle.
+const FLEET = (nasaData.fleet as EngineUnit[]).map((u) => {
+  const last = getEngineInference(u.unitId, u.latest);
+  return { ...u, failureProb: last.failureProbability, risk: last.riskLevel, predictedRul: last.predictedRul };
+});
 
 export default function MissionControlDashboard() {
   const [activeTab, setActiveTab] = useState<TabId>("twin");
@@ -58,7 +52,6 @@ export default function MissionControlDashboard() {
   const [cycleIndex, setCycleIndex] = useState<number>(9999);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [selectedZone, setSelectedZone] = useState<EngineZone>("compressor");
-  const [perturbations, setPerturbations] = useState<Perturbations>(DEFAULT_PERTURBATIONS);
 
   // Fleet filter
   const [riskFilter, setRiskFilter] = useState<"ALL" | "HIGH" | "MEDIUM" | "LOW">("ALL");
@@ -78,10 +71,10 @@ export default function MissionControlDashboard() {
         unitId: u31.unitId,
         cycle: u31.totalCycles,
         failureProb: u31.failureProb,
-        predictedRul: u31.trueRul,
+        predictedRul: u31.predictedRul,
         severity: "CRITICAL",
         status: "WAITING_FOR_APPROVAL",
-        summary: `Unit #${u31.unitId} crossed champion threshold (0.135) with elevated HPC static pressure (s11) & LPT outlet temp (s4).`,
+        summary: `Unit #${u31.unitId} crossed champion threshold (0.135) at its last observed cycle.`,
         recommendedAction: "Ground aircraft for HPC borescope inspection & fuel nozzle calibration.",
         createdAt: "2026-12-23T21:14:00Z",
         n8nPayload: {
@@ -89,7 +82,7 @@ export default function MissionControlDashboard() {
           unit_id: u31.unitId,
           cycle: u31.totalCycles,
           failure_probability: u31.failureProb,
-          true_rul: u31.trueRul,
+          predicted_rul: u31.predictedRul,
           requires_human_approval: true,
         },
       },
@@ -98,7 +91,7 @@ export default function MissionControlDashboard() {
         unitId: u81.unitId,
         cycle: u81.totalCycles,
         failureProb: u81.failureProb,
-        predictedRul: u81.trueRul,
+        predictedRul: u81.predictedRul,
         severity: "HIGH",
         status: "APPROVED",
         summary: `Unit #${u81.unitId} anomaly score exceeded 0.7056 Isolation Forest boundary.`,
@@ -121,7 +114,7 @@ export default function MissionControlDashboard() {
   const [messages, setMessages] = useState<{ role: "user" | "assistant"; text: string }[]>([
     {
       role: "assistant",
-      text: "EngineSense-RUL Copilot online. Connected to NASA C-MAPSS FD001 telemetry, Champion Logistic Regression (ROC-AUC 0.9985), XGBoost RUL, and Isolation Forest. Ask me anything!",
+      text: "This copilot gives scripted answers from precomputed Logistic Regression, XGBoost and Isolation Forest outputs on NASA C-MAPSS FD001.",
     },
   ]);
 
@@ -134,13 +127,8 @@ export default function MissionControlDashboard() {
   const currentRow = activeUnit.trajectory[clampedIdx] ?? activeUnit.latest;
 
   const inference = useMemo(
-    () =>
-      computeEngineInference(
-        currentRow,
-        activeUnit.totalCycles,
-        perturbations
-      ),
-    [currentRow, activeUnit.totalCycles, perturbations]
+    () => getEngineInference(activeUnit.unitId, currentRow),
+    [activeUnit.unitId, currentRow]
   );
 
   // Playback loop for Digital Twin replay
@@ -163,7 +151,6 @@ export default function MissionControlDashboard() {
     const u = FLEET.find((x) => x.unitId === id);
     setCycleIndex(u ? u.trajectory.length - 1 : 0);
     setIsPlaying(false);
-    setPerturbations(DEFAULT_PERTURBATIONS);
   };
 
   const handleTogglePlay = () => {
@@ -171,16 +158,6 @@ export default function MissionControlDashboard() {
       setCycleIndex(0);
     }
     setIsPlaying((p) => !p);
-  };
-
-  const injectThermalFault = () => {
-    setPerturbations({
-      s4Delta: 18.5,
-      s11Delta: 0.62,
-      s14Delta: 24.0,
-      s15Delta: 0.065,
-    });
-    setSelectedZone("turbine");
   };
 
   const createTicketForActive = () => {
@@ -262,42 +239,6 @@ export default function MissionControlDashboard() {
     [riskFilter]
   );
 
-  // Real health check against /api/health
-  const [apiStatus, setApiStatus] = useState<{
-    state: "checking" | "live" | "demo" | "offline";
-    latencyMs: number | null;
-  }>({
-    state: "checking",
-    latencyMs: null,
-  });
-
-  useEffect(() => {
-    let active = true;
-    const checkHealth = async () => {
-      const t0 = performance.now();
-      try {
-        const res = await fetch("/api/health", { cache: "no-store" });
-        const ms = Math.round(performance.now() - t0);
-        if (!active) return;
-        if (res.ok) {
-          const data = await res.json();
-          setApiStatus({
-            state: data.mode === "live_backend" ? "live" : "demo",
-            latencyMs: ms,
-          });
-        } else {
-          setApiStatus({ state: "offline", latencyMs: null });
-        }
-      } catch {
-        if (active) setApiStatus({ state: "offline", latencyMs: null });
-      }
-    };
-    checkHealth();
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Model leaderboard from real modeling_results.json
   const leaderboard = useMemo(() => {
     const cv = mlopsData.modeling.cv_summary;
@@ -328,35 +269,8 @@ export default function MissionControlDashboard() {
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
                   EngineSense-RUL <span className="text-cyan-400 font-mono text-sm">MISSION CONTROL</span>
                 </h1>
-                <span
-                  className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border ${
-                    apiStatus.state === "live"
-                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                      : apiStatus.state === "demo"
-                      ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                      : apiStatus.state === "offline"
-                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                      : "bg-slate-800 text-slate-300 border-slate-700"
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      apiStatus.state === "live"
-                        ? "bg-emerald-400 animate-pulse"
-                        : apiStatus.state === "demo"
-                        ? "bg-amber-400"
-                        : apiStatus.state === "offline"
-                        ? "bg-rose-400"
-                        : "bg-slate-400"
-                    }`}
-                  />
-                  {apiStatus.state === "live"
-                    ? `LIVE BACKEND · ${apiStatus.latencyMs}ms`
-                    : apiStatus.state === "demo"
-                    ? `DEMO MODE · ${apiStatus.latencyMs}ms`
-                    : apiStatus.state === "offline"
-                    ? "API OFFLINE"
-                    : "CHECKING API..."}
+                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono border bg-slate-800 text-slate-300 border-slate-700">
+                  Precomputed model predictions
                 </span>
               </div>
               <p className="text-[11px] font-mono text-slate-400">
@@ -406,7 +320,7 @@ export default function MissionControlDashboard() {
             >
               {FLEET.map((u) => (
                 <option key={u.unitId} value={u.unitId}>
-                  Unit #{String(u.unitId).padStart(3, "0")} · {u.risk} (RUL {u.trueRul})
+                  Unit #{String(u.unitId).padStart(3, "0")} · {u.risk} (RUL {u.predictedRul.toFixed(0)})
                 </option>
               ))}
             </select>
@@ -424,7 +338,7 @@ export default function MissionControlDashboard() {
 
       {/* MAIN CONTENT */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* TAB 1: DIGITAL TWIN & LIVE REPLAY */}
+        {/* TAB 1: DIGITAL TWIN & REPLAY */}
         {activeTab === "twin" && (
           <>
             {/* Top KPI Strip */}
@@ -592,10 +506,10 @@ export default function MissionControlDashboard() {
             {/* Bottom 3-Column Analytics: Oscilloscopes + SHAP + What-If Perturbations */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* 4-Channel Sensor Oscilloscopes */}
-              <div className="lg:col-span-5 glass-panel rounded-2xl p-4">
+              <div className="lg:col-span-6 glass-panel rounded-2xl p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="font-mono text-xs uppercase tracking-wider text-cyan-300 font-bold">
-                    Live Sensor Oscilloscopes
+                    Sensor history
                   </h2>
                   <span className="text-[11px] font-mono text-slate-400">Dashed = Healthy Baseline</span>
                 </div>
@@ -603,105 +517,16 @@ export default function MissionControlDashboard() {
               </div>
 
               {/* Online SHAP Waterfall */}
-              <div className="lg:col-span-4 glass-panel rounded-2xl p-4">
+              <div className="lg:col-span-6 glass-panel rounded-2xl p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="font-mono text-xs uppercase tracking-wider text-cyan-300 font-bold">
-                    Online SHAP Contributions
+                    SHAP contributions (top 5)
                   </h2>
-                  <span className="text-[11px] font-mono text-slate-400">LinearExplainer</span>
+                  <span className="text-[11px] font-mono text-slate-400">Log-odds</span>
                 </div>
                 <ShapWaterfall drivers={inference.shapDrivers} />
               </div>
 
-              {/* What-If Perturbation Studio */}
-              <div className="lg:col-span-3 glass-panel rounded-2xl p-4 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <h2 className="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold flex items-center gap-1.5">
-                      <Sliders className="h-3.5 w-3.5" /> What-If Simulator
-                    </h2>
-                    <button
-                      onClick={() => setPerturbations(DEFAULT_PERTURBATIONS)}
-                      className="text-[11px] font-mono text-slate-400 hover:text-cyan-300 cursor-pointer"
-                    >
-                      Reset
-                    </button>
-                  </div>
-
-                  <div className="space-y-3 font-mono text-[11px]">
-                    <div>
-                      <div className="flex justify-between text-slate-300 mb-1">
-                        <span>s4 LPT Temp Δ</span>
-                        <span className="text-amber-300">{perturbations.s4Delta >= 0 ? "+" : ""}{perturbations.s4Delta.toFixed(1)} °R</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-15}
-                        max={30}
-                        step={0.5}
-                        value={perturbations.s4Delta}
-                        onChange={(e) => setPerturbations((p) => ({ ...p, s4Delta: Number(e.target.value) }))}
-                        className="w-full accent-amber-400 cursor-pointer"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-slate-300 mb-1">
-                        <span>s11 HPC Press Δ</span>
-                        <span className="text-rose-300">{perturbations.s11Delta >= 0 ? "+" : ""}{perturbations.s11Delta.toFixed(2)} psia</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-0.6}
-                        max={1.0}
-                        step={0.05}
-                        value={perturbations.s11Delta}
-                        onChange={(e) => setPerturbations((p) => ({ ...p, s11Delta: Number(e.target.value) }))}
-                        className="w-full accent-rose-500 cursor-pointer"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-slate-300 mb-1">
-                        <span>s14 Core Speed Δ</span>
-                        <span className="text-cyan-300">{perturbations.s14Delta >= 0 ? "+" : ""}{perturbations.s14Delta.toFixed(1)} rpm</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-30}
-                        max={45}
-                        step={1}
-                        value={perturbations.s14Delta}
-                        onChange={(e) => setPerturbations((p) => ({ ...p, s14Delta: Number(e.target.value) }))}
-                        className="w-full accent-cyan-400 cursor-pointer"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-slate-300 mb-1">
-                        <span>s15 Bypass Ratio Δ</span>
-                        <span className="text-purple-300">{perturbations.s15Delta >= 0 ? "+" : ""}{perturbations.s15Delta.toFixed(3)}</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-0.06}
-                        max={0.1}
-                        step={0.005}
-                        value={perturbations.s15Delta}
-                        onChange={(e) => setPerturbations((p) => ({ ...p, s15Delta: Number(e.target.value) }))}
-                        className="w-full accent-purple-400 cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={injectThermalFault}
-                  className="mt-4 w-full py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-mono text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Flame className="h-3.5 w-3.5" /> Inject HPC/LPT Thermal Fault
-                </button>
-              </div>
             </div>
           </>
         )}
@@ -765,7 +590,7 @@ export default function MissionControlDashboard() {
                       <span>{(u.failureProb * 100).toFixed(0)}%</span>
                     </div>
                     <div className="mt-1 font-mono text-[10px] opacity-80">
-                      RUL: {u.trueRul} cyc
+                      RUL: {u.predictedRul.toFixed(0)} cyc
                     </div>
                     <div className="font-mono text-[9px] opacity-60">
                       {u.totalCycles} cycles

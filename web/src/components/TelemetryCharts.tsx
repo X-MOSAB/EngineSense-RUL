@@ -101,7 +101,7 @@ export function ShapWaterfall({ drivers }: { drivers: ShapDriver[] }) {
         const pct = Math.min(100, (Math.abs(d.contribution) / maxAbs) * 100);
         const isUp = d.direction === "risk_up";
         return (
-          <div key={d.sensor} className="space-y-1">
+          <div key={d.featureName} className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-mono">
               <span className="text-slate-300 truncate max-w-[65%]">
                 <strong className="text-cyan-300 uppercase">{d.sensor}</strong> · {d.label}
