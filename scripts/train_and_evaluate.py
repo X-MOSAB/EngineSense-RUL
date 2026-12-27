@@ -368,11 +368,12 @@ def main() -> None:
             "test_pr_auc": champ_test["pr_auc"],
             "test_total_cost": champ_test["total_cost"],
         })
-        model_info = mlflow.sklearn.log_model(
-            champion_model,
-            artifact_path="model",
-            registered_model_name=cfg["mlflow"]["registered_model_name"],
-        )
+        model_kwargs = {"registered_model_name": cfg["mlflow"]["registered_model_name"]}
+        if int(mlflow.__version__.split(".", 1)[0]) >= 3:
+            model_kwargs["name"] = "model"
+        else:
+            model_kwargs["artifact_path"] = "model"
+        model_info = mlflow.sklearn.log_model(champion_model, **model_kwargs)
         run_id = run.info.run_id
 
     metadata = {
