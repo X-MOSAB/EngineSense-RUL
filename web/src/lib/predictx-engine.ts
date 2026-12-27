@@ -172,7 +172,7 @@ export function computeEngineInference(
     shapDrivers.push({
       sensor: key,
       label: spec.name,
-      featureName: `${key}_ema10_z`,
+      featureName: `${key}_z_score`,
       value: val,
       contribution: contrib,
       direction: contrib >= 0 ? "risk_up" : "risk_down",
