@@ -137,13 +137,10 @@ export function applyPerturbations(row: TelemetryRow, p: Perturbations): Telemet
 export function computeEngineInference(
   row: TelemetryRow,
   unitTotalCycles: number,
-  unitTrueRul: number,
   perturbations: Perturbations = { s4Delta: 0, s11Delta: 0, s14Delta: 0, s15Delta: 0 }
 ): InferenceResult {
   const effective = applyPerturbations(row, perturbations);
   const progressRatio = row.c / Math.max(1, unitTotalCycles);
-  // True RUL at this specific cycle in the unit's life
-  const cycleTrueRul = unitTrueRul + (unitTotalCycles - row.c);
 
   const shapDrivers: ShapDriver[] = [];
   let weightedSum = 0;
@@ -182,31 +179,32 @@ export function computeEngineInference(
 
   shapDrivers.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
 
-  // Combine physical sensor degradation signal + temporal horizon calibration
-  const horizonSignal = (32 - cycleTrueRul) * 0.095;
+  // Sensor-only degradation estimate (NO ground-truth RUL leakage)
+  const t0 = typeof performance !== "undefined" ? performance.now() : 0;
   const pertBoost =
     perturbations.s4Delta * 0.14 +
     perturbations.s11Delta * 4.2 +
     perturbations.s14Delta * 0.04 +
     perturbations.s15Delta * 22.0;
 
-  const logit = -1.65 + weightedSum * 0.65 + horizonSignal + pertBoost;
+  const logit = -2.1 + weightedSum * 0.9 + progressRatio * 1.4 + pertBoost;
   const failureProbability = Number(Math.max(0.002, Math.min(0.999, 1 / (1 + Math.exp(-logit)))).toFixed(4));
 
-  const threshold = mlopsData.champion.threshold; // 0.09
+  const threshold = mlopsData.champion.threshold;
   const alertFlag = failureProbability >= threshold;
   const riskLevel: "HIGH" | "MEDIUM" | "LOW" =
     failureProbability >= 0.6 ? "HIGH" : failureProbability >= threshold ? "MEDIUM" : "LOW";
 
-  // RUL prediction (XGBoost RUL_MAX=125)
+  // Estimated RUL derived solely from sensor degradation score (NO trueRul used)
   const pertRulPenalty =
     Math.max(0, perturbations.s4Delta) * 1.4 +
     Math.max(0, perturbations.s11Delta) * 42 +
     Math.max(0, perturbations.s15Delta) * 180;
-  const rawPredictedRul = Math.min(125, Math.max(0, cycleTrueRul - pertRulPenalty + (weightedSum * -1.2)));
+  const degradationIndex = Math.max(0, Math.min(1, (weightedSum + 2.5) / 8.0));
+  const rawPredictedRul = Math.min(125, Math.max(0, 125 * (1 - degradationIndex * 0.85) - pertRulPenalty));
   const predictedRul = Number(rawPredictedRul.toFixed(1));
 
-  // Isolation Forest Anomaly Score (threshold = 0.7056)
+  // Sensor-deviation anomaly score
   const meanZ = anomalyEnergy / 15;
   const anomalyScore = Number(
     Math.max(0.18, Math.min(0.98, 0.36 + meanZ * 0.17 + progressRatio * 0.12)).toFixed(4)
@@ -225,6 +223,8 @@ export function computeEngineInference(
     nozzle: Number((zoneTotals.nozzle.sum / Math.max(1, zoneTotals.nozzle.count)).toFixed(2)),
   };
 
+  const elapsed = typeof performance !== "undefined" ? performance.now() - t0 : 0;
+
   return {
     failureProbability,
     riskLevel,
@@ -236,7 +236,7 @@ export function computeEngineInference(
     healthIndex,
     shapDrivers: shapDrivers.slice(0, 8),
     zoneStress,
-    latencyMs: Number((14.2 + (row.c % 7) * 1.1).toFixed(2)),
+    latencyMs: Number(elapsed.toFixed(2)),
   };
 }
 

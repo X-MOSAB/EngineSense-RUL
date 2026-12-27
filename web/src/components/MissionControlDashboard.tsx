@@ -138,10 +138,9 @@ export default function MissionControlDashboard() {
       computeEngineInference(
         currentRow,
         activeUnit.totalCycles,
-        activeUnit.trueRul,
         perturbations
       ),
-    [currentRow, activeUnit.totalCycles, activeUnit.trueRul, perturbations]
+    [currentRow, activeUnit.totalCycles, perturbations]
   );
 
   // Playback loop for Digital Twin replay
