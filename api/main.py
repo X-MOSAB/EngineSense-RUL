@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.schemas import (
@@ -129,7 +130,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="PredictX API — AI-Powered Predictive Maintenance Platform",
+    title="EngineSense-RUL API — AI-Powered Predictive Maintenance Platform",
     description=(
         "FastAPI backend for NASA C-MAPSS FD001 failure classification, RUL regression, "
         "SHAP explainability, independent anomaly detection, maintenance tickets, human approval, "
@@ -151,15 +152,20 @@ app.add_middleware(
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])
-def health() -> HealthResponse:
+def health(db: Session = Depends(get_db)) -> HealthResponse:
+    db_ok = True
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
     return HealthResponse(
-        status="ok" if service.loaded else "degraded",
+        status="ok" if (service.loaded and db_ok) else "degraded",
         model_loaded=service.loaded,
         model_name=service.metadata.get("model_name") if service.loaded else None,
         model_version=service.metadata.get("model_version") if service.loaded else None,
         rul_model_loaded=rul_service.loaded,
         anomaly_model_loaded=anomaly_service.loaded,
-        database_connected=True,
+        database_connected=db_ok,
     )
 
 

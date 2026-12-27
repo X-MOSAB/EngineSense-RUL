@@ -4,7 +4,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-> **Alexandria National University · AI Platforms — Project 8 (PredictX)**  
+> **Alexandria National University · AI Platforms — Project 8 (EngineSense-RUL)**  
 > End-to-end Predictive Maintenance & MLOps platform on the official **NASA C-MAPSS (`FD001`)** turbofan degradation dataset.  
 > Combines **Failure Classification (`RUL <= 30`)**, **RUL Regression (`RUL_MAX = 125`)**, **Online SHAP Explainability**, **Independent Anomaly Detection**, **AI Maintenance Copilot (RAG)**, **Maintenance Tickets & Human-in-the-Loop Approvals**, **Interactive Digital Twin Simulator**, **Cost Optimization**, **MLflow**, **PSI/KS Drift Monitoring**, and **Docker Compose**.
 
@@ -35,13 +35,13 @@ Explicit cost assumption: **$C_{\text{FN}} = 10$, $C_{\text{FP}} = 1$** (missed 
 
 | Model | Threshold | All-Cycles Recall | All-Cycles Precision | All-Cycles F1 | ROC-AUC | PR-AUC | Total Cost | Last-100 Recall | Last-100 F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Logistic Regression (Champion)** | `0.095` | **`0.9759`** | **`0.6680`** | **`0.7931`** | **`0.9985`** | **`0.9499`** | **`241.0`** | **`1.0000`** | **`0.9434`** |
-| Ensemble (`0.15 LR + 0.35 RF + 0.50 XGB`) | `0.195` | `0.9669` | `0.6524` | `0.7791` | `0.9982` | `0.9436` | `281.0` | `1.0000` | `0.9434` |
-| XGBoost (`depth=4, lr=0.05, n=220`) | `0.095` | `0.9669` | `0.6161` | `0.7526` | `0.9979` | `0.9354` | `310.0` | `1.0000` | `0.9434` |
-| Random Forest (`depth=16, leaf=4`) | `0.180` | `0.9729` | `0.5820` | `0.7283` | `0.9971` | `0.9049` | `322.0` | `1.0000` | `0.9434` |
-| PyTorch LSTM (`window=30`) | `0.360` | `0.9699` | `0.5802` | `0.7260` | `0.9973` | `0.9172` | `333.0` | `1.0000` | `0.9434` |
+| **Logistic Regression (Champion)** | `0.090` | **`0.9789`** | **`0.6660`** | **`0.7927`** | **`0.9985`** | **`0.9503`** | **`233.0`** | **`1.0000`** | **`0.9434`** |
+| Ensemble (`0.15 LR + 0.35 RF + 0.50 XGB`) | `0.210` | `0.9669` | `0.6646` | `0.7877` | `0.9982` | `0.9426` | `272.0` | `1.0000` | `0.9434` |
+| XGBoost (`depth=4, lr=0.05, n=220`) | `0.150` | `0.9578` | `0.6557` | `0.7785` | `0.9979` | `0.9345` | `307.0` | `1.0000` | `0.9434` |
+| Random Forest (`depth=16, leaf=4`) | `0.190` | `0.9608` | `0.5875` | `0.7291` | `0.9970` | `0.9054` | `354.0` | `1.0000` | `0.9434` |
+| PyTorch LSTM (`window=30`) | `0.365` | `0.9699` | `0.5802` | `0.7260` | `0.9973` | `0.9172` | `333.0` | `1.0000` | `0.9434` |
 
-- **Error Analysis (Champion):** Only `8` FN out of `332` positive cycles (**100%** at `RUL >= 20`, median `30.0`). On the `100` last-observed engines: **0 missed failures (`100%` Recall)**. Out of `161` FP, **96.9%** occurred at `RUL <= 50`.
+- **Error Analysis (Champion):** Only `7` FN out of `332` positive cycles (**100%** at `RUL >= 20`, median `30.0`). On the `100` last-observed engines: **0 missed failures (`100%` Recall)**. Out of `163` FP, **96.9%** occurred at `RUL <= 50`.
 
 ---
 
@@ -49,8 +49,8 @@ Explicit cost assumption: **$C_{\text{FN}} = 10$, $C_{\text{FP}} = 1$** (missed 
 
 ### 1. Setup & Download Data
 ```bash
-git clone https://github.com/X-MOSAB/predictive-maintenance-mlops.git
-cd predictive-maintenance-mlops
+git clone https://github.com/X-MOSAB/EngineSense-RUL.git
+cd EngineSense-RUL
 python -m pip install -r requirements.txt
 python scripts/download_data.py --output-dir data/raw --subsets FD001
 ```

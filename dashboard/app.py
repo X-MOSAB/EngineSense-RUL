@@ -17,7 +17,7 @@ LOG_PATH = Path(os.getenv("MONITORING_LOG_PATH", "monitoring_logs/predictions.js
 REPORT_DIR = Path("reports")
 
 st.set_page_config(
-    page_title="PredictX — Predictive Maintenance Platform",
+    page_title="EngineSense-RUL — Predictive Maintenance Platform",
     page_icon="⚙️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -93,7 +93,7 @@ PAGES = [
 ]
 
 with st.sidebar:
-    st.title("⚙️ PredictX")
+    st.title("⚙️ EngineSense-RUL")
     st.caption("NASA C-MAPSS FD001 · Industrial AI Platform")
     page = st.radio("Navigation", PAGES, label_visibility="collapsed")
     st.divider()

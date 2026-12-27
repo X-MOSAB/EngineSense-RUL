@@ -89,3 +89,30 @@ def test_drift_report_structure() -> None:
     rep = compute_drift_report(ref_df, cur_df, sensor_cols=["s2", "s3"])
     assert rep["retraining_recommended"] is True
     assert set(rep["drifted_features"]) == {"s2", "s3"}
+
+
+def test_multi_regime_normalization_fits_on_train_only() -> None:
+    from src.data.loader import assign_operating_regimes, normalize_by_regime
+
+    rng = np.random.default_rng(7)
+    train_df = pd.DataFrame(
+        {
+            "unit_id": np.repeat([1, 2], 20),
+            "cycle": np.tile(np.arange(1, 21), 2),
+            "op_setting_1": np.tile([0.0, 42.0], 20),
+            "op_setting_2": np.tile([0.0, 0.84], 20),
+            "op_setting_3": np.tile([100.0, 100.0], 20),
+            "s2": np.tile([642.0, 549.0], 20) + rng.normal(0, 0.2, 40),
+        }
+    )
+    test_df = train_df.copy()
+    test_df["s2"] = test_df["s2"] + 10.0
+
+    tr_r, te_r, km = assign_operating_regimes(train_df, test_df, n_regimes=2, random_state=42)
+    assert set(tr_r["regime"].unique()) == {0, 1}
+    assert set(te_r["regime"].unique()) == {0, 1}
+    assert len(km.cluster_centers_) == 2
+
+    tr_n, te_n = normalize_by_regime(tr_r, te_r, sensor_cols=["s2"])
+    assert tr_n.groupby("regime")["s2"].mean().abs().max() < 1e-6
+    assert te_n["s2"].mean() > 5.0

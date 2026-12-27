@@ -164,18 +164,15 @@ def train_rul_models(
                 best_model = reg
                 best_run_id = run.info.run_id
                 best_test_preds = preds_all
-                if "xgboost" in name:
-                    mlflow.xgboost.log_model(
-                        reg,
-                        name="model",
-                        registered_model_name=cfg["rul"]["registered_model_name"],
-                    )
+                model_kwargs = {"registered_model_name": cfg["rul"]["registered_model_name"]}
+                if int(mlflow.__version__.split(".", 1)[0]) >= 3:
+                    model_kwargs["name"] = "model"
                 else:
-                    mlflow.sklearn.log_model(
-                        reg,
-                        name="model",
-                        registered_model_name=cfg["rul"]["registered_model_name"],
-                    )
+                    model_kwargs["artifact_path"] = "model"
+                if "xgboost" in name:
+                    mlflow.xgboost.log_model(reg, **model_kwargs)
+                else:
+                    mlflow.sklearn.log_model(reg, **model_kwargs)
 
     bundle = {
         "preprocessing_pipeline": final_pipe,
