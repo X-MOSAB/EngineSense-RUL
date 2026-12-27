@@ -263,15 +263,41 @@ export default function MissionControlDashboard() {
     [riskFilter]
   );
 
+  // Real health check against /api/health
+  const [apiStatus, setApiStatus] = useState<{ state: "checking" | "online" | "offline"; latencyMs: number | null }>({
+    state: "checking",
+    latencyMs: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    const checkHealth = async () => {
+      const t0 = performance.now();
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        const ms = Math.round(performance.now() - t0);
+        if (active) {
+          setApiStatus({ state: res.ok ? "online" : "offline", latencyMs: ms });
+        }
+      } catch {
+        if (active) setApiStatus({ state: "offline", latencyMs: null });
+      }
+    };
+    checkHealth();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Model leaderboard from real modeling_results.json
   const leaderboard = useMemo(() => {
     const cv = mlopsData.modeling.cv_summary;
     const entries = [
-      { name: "Logistic Regression (Champion)", key: "logistic_regression", badge: "CHAMPION", data: cv.logistic_regression.cost_opt },
-      { name: "Ensemble (0.15 LR + 0.35 RF + 0.50 XGB)", key: "ensemble", badge: "CHALLENGER", data: cv.ensemble_lr_rf_xgb.cost_opt },
-      { name: "XGBoost (depth=4, lr=0.05, n=220)", key: "xgboost", badge: "TREE", data: cv.xgboost.cost_opt },
-      { name: "Random Forest (depth=16, leaf=4)", key: "rf", badge: "TREE", data: cv.random_forest.cost_opt },
-      { name: "PyTorch LSTM (window=30)", key: "lstm", badge: "DEEP", data: cv.lstm_pytorch.cost_opt },
+      { name: "Logistic Regression (Champion)", key: "logistic_regression", badge: "CHAMPION", split: "5-fold CV", data: cv.logistic_regression.cost_opt },
+      { name: "Ensemble (0.15 LR + 0.35 RF + 0.50 XGB)", key: "ensemble", badge: "CHALLENGER", split: "5-fold CV", data: cv.ensemble_lr_rf_xgb.cost_opt },
+      { name: "XGBoost (depth=4, lr=0.05, n=220)", key: "xgboost", badge: "TREE", split: "5-fold CV", data: cv.xgboost.cost_opt },
+      { name: "Random Forest (depth=16, leaf=4)", key: "rf", badge: "TREE", split: "5-fold CV", data: cv.random_forest.cost_opt },
+      { name: "PyTorch LSTM (window=30)", key: "lstm", badge: "DEEP", split: "20% Holdout*", data: cv.lstm_pytorch.cost_opt },
     ];
     return entries.map((e) => ({
       ...e,
@@ -293,9 +319,29 @@ export default function MissionControlDashboard() {
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
                   PredictX <span className="text-cyan-400 font-mono text-sm">MISSION CONTROL</span>
                 </h1>
-                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  API ONLINE · {inference.latencyMs}ms
+                <span
+                  className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border ${
+                    apiStatus.state === "online"
+                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                      : apiStatus.state === "offline"
+                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      : "bg-slate-800 text-slate-300 border-slate-700"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      apiStatus.state === "online"
+                        ? "bg-emerald-400 animate-pulse"
+                        : apiStatus.state === "offline"
+                        ? "bg-rose-400"
+                        : "bg-slate-400"
+                    }`}
+                  />
+                  {apiStatus.state === "online"
+                    ? `DEMO API ONLINE · ${apiStatus.latencyMs}ms`
+                    : apiStatus.state === "offline"
+                    ? "API OFFLINE"
+                    : "CHECKING API..."}
                 </span>
               </div>
               <p className="text-[11px] font-mono text-slate-400">
@@ -386,7 +432,7 @@ export default function MissionControlDashboard() {
                     {(inference.failureProbability * 100).toFixed(1)}%
                   </span>
                   <span className="text-[11px] font-mono text-slate-400">
-                    thr ≥ 9.0%
+                    thr ≥ {(mlopsData.champion.threshold * 100).toFixed(1)}%
                   </span>
                 </div>
                 <div className="mt-2 h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
@@ -415,7 +461,7 @@ export default function MissionControlDashboard() {
                   <span className="text-xs font-mono text-slate-400">cycles left</span>
                 </div>
                 <p className="mt-2 text-[11px] font-mono text-slate-400">
-                  XGBoost Regressor · MAE 7.88 cyc
+                  XGBoost Regressor · MAE {mlopsData.rul.test_metrics.mae.toFixed(2)} cyc
                 </p>
               </div>
 
@@ -433,7 +479,7 @@ export default function MissionControlDashboard() {
                   </span>
                 </div>
                 <p className="mt-2 text-[11px] font-mono text-slate-400">
-                  Isolation Forest · thr 0.706
+                  Isolation Forest · thr {mlopsData.anomaly.threshold.toFixed(3)}
                 </p>
               </div>
 
@@ -787,6 +833,7 @@ export default function MissionControlDashboard() {
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400">
                         <th className="py-2 pr-3">Model</th>
+                        <th className="py-2 px-2">Split</th>
                         <th className="py-2 px-2">Thr</th>
                         <th className="py-2 px-2">Recall</th>
                         <th className="py-2 px-2">ROC-AUC</th>
@@ -805,6 +852,7 @@ export default function MissionControlDashboard() {
                               </span>
                             )}
                           </td>
+                          <td className="py-2.5 px-2 text-slate-400">{m.split}</td>
                           <td className="py-2.5 px-2 text-slate-300">{m.data.threshold.toFixed(2)}</td>
                           <td className="py-2.5 px-2 text-emerald-300">{(m.data.recall * 100).toFixed(2)}%</td>
                           <td className="py-2.5 px-2 text-cyan-300">{m.data.roc_auc.toFixed(4)}</td>
@@ -816,6 +864,9 @@ export default function MissionControlDashboard() {
                       ))}
                     </tbody>
                   </table>
+                  <p className="mt-2 text-[10px] font-mono text-slate-400">
+                    * PyTorch LSTM was evaluated on a 20% unit-holdout split (~4,070 rows), not full 5-fold CV (20,631 rows), so raw total cost is not directly comparable.
+                  </p>
                 </div>
               </div>
             </div>
