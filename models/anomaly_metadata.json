@@ -1,7 +1,7 @@
 {
   "model_name": "isolation_forest",
   "model_version": "v1",
-  "mlflow_run_id": "043e6afd6b5c4389992ed40628831fdf",
+  "mlflow_run_id": "0a66682754c64f478421934b788b6547",
   "dataset_id": "FD001",
   "data_version": "ae9e90404ec8fea1",
   "threshold": 0.7056,

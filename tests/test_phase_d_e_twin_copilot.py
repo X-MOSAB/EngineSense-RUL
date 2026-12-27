@@ -69,3 +69,50 @@ def test_digital_twin_simulation_lifecycle(tmp_path: Path) -> None:
         assert reset["status"] == "RESET"
     finally:
         db.close()
+
+
+def test_digital_twin_persists_predictions_and_logs(tmp_path: Path) -> None:
+    raw_dir = Path("data/raw")
+    model_dir = Path("models")
+    if not (raw_dir / "test_FD001.txt").exists() or not (model_dir / "champion_bundle.joblib").exists():
+        return
+
+    from src.anomaly import AnomalyDetectionService
+    from src.db import AnomalyEventRecord, EngineRecord, PredictionRecord, RULPredictionRecord
+    from src.inference import PredictiveMaintenanceService
+    from src.monitoring import PredictionLogger
+    from src.rul import RULPredictionService
+
+    db_path = tmp_path / "test_twin_persist.db"
+    log_path = tmp_path / "predictions.jsonl"
+    init_db(f"sqlite:///{db_path.as_posix()}")
+
+    pred_svc = PredictiveMaintenanceService(model_dir=model_dir)
+    rul_svc = RULPredictionService(model_dir=model_dir)
+    anom_svc = AnomalyDetectionService(model_dir=model_dir)
+    pred_svc.load()
+    rul_svc.load()
+    anom_svc.load()
+    logger = PredictionLogger(log_path=log_path)
+
+    db = SessionLocal()
+    try:
+        sim = DigitalTwinSimulator(
+            raw_dir=raw_dir,
+            predictor=pred_svc,
+            rul_service=rul_svc,
+            anomaly_service=anom_svc,
+            pred_logger=logger,
+        )
+        started = sim.start_session(db=db, engine_id=31, scenario_name="historical_replay")
+        sim.step_session(db=db, session_id=started["session_id"], step_size=5)
+
+        assert db.query(EngineRecord).filter(EngineRecord.unit_id == 31).first() is not None
+        assert db.query(PredictionRecord).filter(PredictionRecord.unit_id == 31).count() == 2
+        assert db.query(RULPredictionRecord).filter(RULPredictionRecord.engine_id == 31).count() == 2
+        assert db.query(AnomalyEventRecord).filter(AnomalyEventRecord.engine_id == 31).count() == 2
+        logged = logger.read_all()
+        assert len(logged) == 2
+        assert all(r["unit_id"] == 31 for r in logged)
+    finally:
+        db.close()

@@ -7,6 +7,7 @@ with optional what-if sensor perturbations, NOT a connection to physical factory
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,15 @@ from sqlalchemy.orm import Session
 
 from src.anomaly import AnomalyDetectionService
 from src.data.loader import OP_SETTING_COLS, SENSOR_COLS, load_cmapss_fd001
-from src.db.models import SimulationSession
+from src.db.models import (
+    AnomalyEventRecord,
+    EngineRecord,
+    PredictionRecord,
+    RULPredictionRecord,
+    SimulationSession,
+)
 from src.inference import PredictiveMaintenanceService
+from src.monitoring import PredictionLogger
 from src.rul import RULPredictionService
 
 
@@ -30,11 +38,13 @@ class DigitalTwinSimulator:
         predictor: PredictiveMaintenanceService | None = None,
         rul_service: RULPredictionService | None = None,
         anomaly_service: AnomalyDetectionService | None = None,
+        pred_logger: PredictionLogger | None = None,
     ) -> None:
         self.raw_dir = Path(raw_dir)
         self.predictor = predictor
         self.rul_service = rul_service
         self.anomaly_service = anomaly_service
+        self.pred_logger = pred_logger
         self._test_df: pd.DataFrame | None = None
 
     def _get_test_df(self) -> pd.DataFrame:
@@ -131,8 +141,11 @@ class DigitalTwinSimulator:
             cycles_payload.append(rec)
 
         pred_out = None
+        pred_latency_ms = 0.0
         if self.predictor and self.predictor.loaded:
+            t0 = time.perf_counter()
             pred_out = self.predictor.predict_window(unit_id=sess.engine_id, cycles_records=cycles_payload)
+            pred_latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
         rul_out = None
         if self.rul_service and self.rul_service.loaded:
@@ -144,6 +157,78 @@ class DigitalTwinSimulator:
 
         current_cycle = int(win.iloc[-1]["cycle"])
         latest_sensors = {s: round(float(win.iloc[-1][s]), 4) for s in SENSOR_COLS}
+
+        # Persist simulation inferences into the same operational tables/logs read by dashboard pages 1, 2, 3, 4, 6
+        if pred_out or rul_out or anom_out:
+            eng = db.query(EngineRecord).filter(EngineRecord.unit_id == int(sess.engine_id)).first()
+            if eng is None:
+                eng = EngineRecord(unit_id=int(sess.engine_id), last_cycle=current_cycle)
+                db.add(eng)
+            eng.last_cycle = max(int(eng.last_cycle or 0), current_cycle)
+
+            if pred_out:
+                if self.pred_logger is not None:
+                    active_sensors = {
+                        s: float(win.iloc[-1][s])
+                        for s in self.predictor.active_sensors
+                        if s in win.columns
+                    }
+                    self.pred_logger.log(
+                        unit_id=pred_out["unit_id"],
+                        cycle=pred_out["cycle"],
+                        failure_probability=pred_out["failure_probability"],
+                        predicted_label=pred_out["predicted_label"],
+                        risk_level=pred_out["risk_level"],
+                        latency_ms=pred_latency_ms,
+                        model_version=pred_out["model_version"],
+                        latest_sensors=active_sensors,
+                    )
+                db.add(
+                    PredictionRecord(
+                        unit_id=pred_out["unit_id"],
+                        cycle=pred_out["cycle"],
+                        failure_probability=pred_out["failure_probability"],
+                        risk_level=pred_out["risk_level"],
+                        alert_flag=pred_out["alert_flag"],
+                        predicted_label=pred_out["predicted_label"],
+                        threshold_used=pred_out["threshold_used"],
+                        model_name=pred_out["model_name"],
+                        model_version=pred_out["model_version"],
+                        latency_ms=pred_latency_ms,
+                    )
+                )
+                eng.last_failure_probability = pred_out["failure_probability"]
+                eng.last_risk_level = pred_out["risk_level"]
+
+            if rul_out:
+                db.add(
+                    RULPredictionRecord(
+                        engine_id=rul_out["engine_id"],
+                        cycle=rul_out["cycle"],
+                        predicted_rul_cycles=rul_out["predicted_rul_cycles"],
+                        estimated_health_status=rul_out["estimated_health_status"],
+                        urgency_level=rul_out["urgency_level"],
+                        model_name=rul_out["model_name"],
+                        model_version=rul_out["model_version"],
+                    )
+                )
+                eng.last_predicted_rul = rul_out["predicted_rul_cycles"]
+
+            if anom_out:
+                db.add(
+                    AnomalyEventRecord(
+                        engine_id=anom_out["engine_id"],
+                        cycle=anom_out["cycle"],
+                        anomaly_score=anom_out["anomaly_score"],
+                        is_anomaly=anom_out["is_anomaly"],
+                        anomaly_severity=anom_out["anomaly_severity"],
+                        threshold_used=anom_out["threshold_used"],
+                        contributing_features_json=json.dumps(anom_out["contributing_features"]),
+                        model_name=anom_out["model_name"],
+                        model_version=anom_out["model_version"],
+                    )
+                )
+                eng.last_anomaly_score = anom_out["anomaly_score"]
 
         history = json.loads(sess.history_json or "[]")
         step_entry = {

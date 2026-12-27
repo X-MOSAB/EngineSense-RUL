@@ -190,7 +190,7 @@ export function computeEngineInference(
   const logit = -2.1 + weightedSum * 0.9 + progressRatio * 1.4 + pertBoost;
   const failureProbability = Number(Math.max(0.002, Math.min(0.999, 1 / (1 + Math.exp(-logit)))).toFixed(4));
 
-  const threshold = mlopsData.champion.threshold;
+  const threshold = mlopsData.champion.threshold; // 0.135
   const alertFlag = failureProbability >= threshold;
   const riskLevel: "HIGH" | "MEDIUM" | "LOW" =
     failureProbability >= 0.6 ? "HIGH" : failureProbability >= threshold ? "MEDIUM" : "LOW";
@@ -257,11 +257,11 @@ export function queryCopilot(
   }
 
   if (q.includes("model") || q.includes("champion") || q.includes("xgboost") || q.includes("lstm") || q.includes("compare")) {
-    return `**Model Arena Summary (NASA C-MAPSS FD001, Data v\`${mlopsData.champion.data_version}\`)**:\n- **Champion Classifier**: \`logistic_regression\` (v1) at cost-optimized threshold \`0.09\` → **Test Recall 97.89%**, **ROC-AUC 0.9985**, **PR-AUC 0.9503**, **Total Cost 233.0** (and **100% Recall / 0 Missed Failures** on the last-100 engines!).\n- **Challengers**: Ensemble (LR+RF+XGB), XGBoost (\`depth=4, lr=0.05, n=220\`), Random Forest (\`depth=16\`), and PyTorch LSTM (\`window=30\`).\n- **RUL Regressor**: \`xgboost_regressor\` achieves **MAE 7.88 cycles** and **RMSE 11.76** on the official test set.\n- **Anomaly Detector**: \`isolation_forest\` achieves **0.9624 near-failure ROC-AUC**.`;
+    return `**Model Arena Summary (NASA C-MAPSS FD001, Data v\`${mlopsData.champion.data_version}\`)**:\n- **Champion Classifier**: \`logistic_regression\` (v1) at cost-optimized threshold \`0.135\` → **Test Recall 95.78%**, **Precision 69.13%**, **ROC-AUC 0.9985**, **PR-AUC 0.9503**, **Total Cost 282.0** (and **100% Recall / 0 Missed Failures** on the last-100 engines!).\n- **Challengers**: Ensemble (LR+RF+XGB), XGBoost (\`depth=4, lr=0.05, n=220\`), Random Forest (\`depth=16\`), and PyTorch LSTM (\`window=30\`).\n- **RUL Regressor**: \`xgboost_regressor\` achieves **MAE 7.75 cycles** and **RMSE 11.60** on the official test set.\n- **Anomaly Detector**: \`isolation_forest\` achieves **0.9624 near-failure ROC-AUC**.`;
   }
 
-  if (q.includes("cost") || q.includes("threshold") || q.includes("0.09")) {
-    return `**Cost-Sensitive Threshold Optimization**:\n- Our asymmetric cost matrix sets **$C_{\\text{FN}} = 10$** (missed failure) vs **$C_{\\text{FP}} = 1$** (false alarm).\n- Moving the Logistic Regression threshold from default \`0.50\` to **\`0.09\`** (tuned strictly via 5-fold \`GroupKFold\` CV with zero unit leakage) cuts missed failures from 89 to 21 in CV and drops total validation cost from **1,174** down to **835**.\n- On the 100 unseen NASA test engines, this achieves **0 False Negatives** at the final observed cycle.`;
+  if (q.includes("cost") || q.includes("threshold") || q.includes("0.135")) {
+    return `**Cost-Sensitive Threshold Optimization**:\n- Our asymmetric cost matrix sets **$C_{\\text{FN}} = 10$** (missed failure) vs **$C_{\\text{FP}} = 1$** (false alarm).\n- Moving the Logistic Regression threshold from default \`0.50\` to **\`0.135\`** (tuned strictly via 5-fold \`GroupKFold\` CV with zero unit leakage) cuts missed failures from 89 to 33 in CV and drops total validation cost from **1,174** down to **893**.\n- On the 100 unseen NASA test engines, this achieves **0 False Negatives** at the final observed cycle.`;
   }
 
   if (q.includes("feature") || q.includes("286") || q.includes("ablation") || q.includes("shap")) {

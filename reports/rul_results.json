@@ -4,25 +4,25 @@
   "champion_name": "xgboost_regressor",
   "cv_results": {
     "ridge_regressor": {
-      "mae": 12.5557,
-      "rmse": 15.9344,
-      "r2": 0.8538,
-      "nasa_score": 86123.81,
-      "nasa_score_mean": 4.1745
+      "mae": 12.5629,
+      "rmse": 15.9889,
+      "r2": 0.8528,
+      "nasa_score": 87190.26,
+      "nasa_score_mean": 4.2262
     },
     "random_forest_regressor": {
-      "mae": 10.3591,
-      "rmse": 14.1179,
-      "r2": 0.8852,
-      "nasa_score": 80371.45,
-      "nasa_score_mean": 3.8957
+      "mae": 10.381,
+      "rmse": 14.1734,
+      "r2": 0.8843,
+      "nasa_score": 78950.0,
+      "nasa_score_mean": 3.8268
     },
     "xgboost_regressor": {
-      "mae": 8.4415,
-      "rmse": 12.1905,
-      "r2": 0.9144,
-      "nasa_score": 53340.26,
-      "nasa_score_mean": 2.5854
+      "mae": 8.526,
+      "rmse": 12.3042,
+      "r2": 0.9128,
+      "nasa_score": 54635.83,
+      "nasa_score_mean": 2.6482
     }
   },
   "test_results": {
@@ -31,7 +31,7 @@
         "mae": 11.3134,
         "rmse": 14.9354,
         "r2": 0.7067,
-        "nasa_score": 45049.73,
+        "nasa_score": 45049.74,
         "nasa_score_mean": 3.44
       },
       "last_cycle_100_engines": {
@@ -44,34 +44,34 @@
     },
     "random_forest_regressor": {
       "all_cycles": {
-        "mae": 9.445,
-        "rmse": 13.0905,
-        "r2": 0.7747,
-        "nasa_score": 43356.75,
-        "nasa_score_mean": 3.3107
+        "mae": 9.4435,
+        "rmse": 13.074,
+        "r2": 0.7753,
+        "nasa_score": 43524.62,
+        "nasa_score_mean": 3.3235
       },
       "last_cycle_100_engines": {
-        "mae": 9.9857,
-        "rmse": 13.2705,
-        "r2": 0.8903,
-        "nasa_score": 273.41,
-        "nasa_score_mean": 2.7341
+        "mae": 9.8499,
+        "rmse": 13.4128,
+        "r2": 0.888,
+        "nasa_score": 286.47,
+        "nasa_score_mean": 2.8647
       }
     },
     "xgboost_regressor": {
       "all_cycles": {
-        "mae": 7.8835,
-        "rmse": 11.7649,
-        "r2": 0.818,
-        "nasa_score": 28097.53,
-        "nasa_score_mean": 2.1455
+        "mae": 7.7523,
+        "rmse": 11.5991,
+        "r2": 0.8231,
+        "nasa_score": 27368.1,
+        "nasa_score_mean": 2.0898
       },
       "last_cycle_100_engines": {
-        "mae": 8.8663,
-        "rmse": 12.2905,
-        "r2": 0.9059,
-        "nasa_score": 224.69,
-        "nasa_score_mean": 2.2469
+        "mae": 8.6876,
+        "rmse": 12.0299,
+        "r2": 0.9099,
+        "nasa_score": 209.46,
+        "nasa_score_mean": 2.0946
       }
     }
   }

@@ -81,7 +81,7 @@ export default function MissionControlDashboard() {
         predictedRul: u31.trueRul,
         severity: "CRITICAL",
         status: "WAITING_FOR_APPROVAL",
-        summary: `Unit #${u31.unitId} crossed champion threshold (0.09) with elevated HPC static pressure (s11) & LPT outlet temp (s4).`,
+        summary: `Unit #${u31.unitId} crossed champion threshold (0.135) with elevated HPC static pressure (s11) & LPT outlet temp (s4).`,
         recommendedAction: "Ground aircraft for HPC borescope inspection & fuel nozzle calibration.",
         createdAt: "2026-12-23T21:14:00Z",
         n8nPayload: {
@@ -868,7 +868,7 @@ export default function MissionControlDashboard() {
                             )}
                           </td>
                           <td className="py-2.5 px-2 text-slate-400">{m.split}</td>
-                          <td className="py-2.5 px-2 text-slate-300">{m.data.threshold.toFixed(2)}</td>
+                          <td className="py-2.5 px-2 text-slate-300">{m.data.threshold.toFixed(3)}</td>
                           <td className="py-2.5 px-2 text-emerald-300">{(m.data.recall * 100).toFixed(2)}%</td>
                           <td className="py-2.5 px-2 text-cyan-300">{m.data.roc_auc.toFixed(4)}</td>
                           <td className="py-2.5 px-2 text-slate-200">{(m.data.f1 * 100).toFixed(2)}%</td>

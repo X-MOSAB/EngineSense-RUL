@@ -82,6 +82,7 @@ simulator = DigitalTwinSimulator(
     predictor=service,
     rul_service=rul_service,
     anomaly_service=anomaly_service,
+    pred_logger=pred_logger,
 )
 copilot_service = MaintenanceCopilotService(project_root=PROJECT_ROOT)
 
